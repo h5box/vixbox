@@ -25,6 +25,10 @@ describe("sd-server 进度换成卡片阶段", () => {
     expect(r).toMatchObject({ stage: "采样", steps: { value: 2, max: 8 } });
   });
 
+  it("采样前的分块是编码原图、参考图", () => {
+    expect(readProgress(job("tiling", "tiles", 1, 4), null).stage).toBe("编码原图");
+  });
+
   it("只见过预览也认得出在采样；步数走满后的 loading 是载入 VAE", () => {
     let r = readProgress(job("loading", "tensors", 1, 900, { step: 1, total_steps: 8 }), null);
     expect(r).toMatchObject({ stage: "采样", steps: { value: 1, max: 8 } });

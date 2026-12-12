@@ -11,6 +11,7 @@ interface BoxProcess extends PromiseLike<number> {
 interface Box {
   installFiles(files: { path: string; url: string; size: number; mode: number }[]): Promise<void>;
   mount(path: string, source: { type: "opfs"; directory: string }): Promise<unknown>;
+  unmount(path: string): Promise<void>;
   run(exe: string, args: string[], opts: { env?: Record<string, string>; cwd?: string;
     onStdout?: (d: Uint8Array) => void; onStderr?: (d: Uint8Array) => void }): BoxProcess;
   fetch(port: number, req: { method?: string; path: string; headers?: Record<string, string>; body?: string }):
@@ -34,7 +35,7 @@ const PORT = 7861;
 const POLL_MS = 500;
 const STAGES: Record<string, string> = {
   queued: "排队", waiting: "排队", preparing: "准备", loading: "载入模型", conditioning: "编码提示词",
-  vae_encode: "编码原图", sampling: "采样", vae_decode: "解码", tiling: "解码", encoding: "保存", upscaling: "放大",
+  vae_encode: "编码原图", sampling: "采样", vae_decode: "解码", encoding: "保存", upscaling: "放大",
 };
 const REQUIRED: WeightKey[] = ["dit", "te", "vae"];
 
@@ -78,6 +79,7 @@ export function serverArgs(files: Partial<Record<WeightKey, string>>): string[] 
 export class BoxEngine implements Engine {
   private box: Promise<Box> | null = null;
   private server: { key: string; proc: BoxProcess; up: Promise<void> } | null = null;
+  private mounted: string | null = null;              // 挂 /models 时已下好的文件
   private failed: string | null = null;
 
   constructor(private readonly cfg: BoxConfig) {}
@@ -110,7 +112,6 @@ export class BoxEngine implements Engine {
         files.push({ path: `/usr/bin/${name}`, url: `${url}?v=${version}`, size: Number(head.headers.get("content-length")), mode: 0o755 });
       }
       await box.installFiles(files);
-      await box.mount("/models", { type: "opfs", directory: this.cfg.models });
       return box;
     })();
     return this.box;
@@ -125,18 +126,34 @@ export class BoxEngine implements Engine {
     return JSON.parse(text) as T;
   }
 
+  private async stop(): Promise<void> {
+    if (!this.server) return;
+    await this.server.proc.kill();
+    await this.server.proc.then(() => {}, () => {});
+    this.server = null;
+  }
+
+  /** 盒里的 /models 跟上已下好的权重：h5box 只在挂载时读一遍 OPFS 目录，之后页面里下好的文件盒里看不到，
+   *  所以组合变了就重挂（先停掉开着权重的 sd-server） */
+  private async models(): Promise<Box> {
+    const box = await this.open();
+    const key = Object.values(this.cfg.files()).sort().join("\n");
+    if (this.mounted === key) return box;
+    await this.stop();
+    if (this.mounted !== null) await box.unmount("/models");
+    this.mounted = null;
+    await box.mount("/models", { type: "opfs", directory: this.cfg.models });
+    this.mounted = key;
+    return box;
+  }
+
   /** 起好 sd-server：权重组合变了（新下了视觉编码器）就重起 */
   private async ready(): Promise<void> {
-    const files = this.cfg.files();
-    const args = serverArgs(files);
+    const box = await this.models();
+    const args = serverArgs(this.cfg.files());
     const key = args.join(" ");
     if (this.server?.key === key) return this.server.up;
-    if (this.server) {
-      await this.server.proc.kill();
-      await this.server.proc.then(() => {}, () => {});
-      this.server = null;
-    }
-    const box = await this.open();
+    await this.stop();
     const tail: string[] = [];
     const take = lines((line) => {
       tail.push(line);
@@ -222,7 +239,7 @@ export class BoxEngine implements Engine {
   private async upscale(image: Blob, scale: number, on: (p: Progress) => void, signal: AbortSignal): Promise<Blob> {
     const model = this.cfg.files().upscaler;
     if (!model) throw new Error("放大模型还没下载");
-    const box = await this.open();
+    const box = await this.models();
     const input = `/tmp/up-${Date.now()}.png`, output = `${input}.out.png`;
     await box.writeFile(input, new Uint8Array(await image.arrayBuffer()));
     on({ stage: "放大" });
@@ -277,5 +294,7 @@ export function readProgress(job: Pick<SdJob, "progress" | "preview">, seen: Ste
   if (pv?.total_steps && pv.step > (next?.value ?? -1)) next = { value: pv.step, max: pv.total_steps };
   let stage = p?.stage ?? null;
   if (stage === "loading" && next) stage = next.value >= next.max ? "vae_decode" : "sampling";
+  // 分块进度：采样前是在编码原图、参考图，采样后是解码
+  if (stage === "tiling") stage = next ? "vae_decode" : "vae_encode";
   return { stage: stage && (STAGES[stage] ?? stage), steps: stage === "sampling" ? next : null, seen: next };
 }

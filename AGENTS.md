@@ -7,7 +7,7 @@
   引擎 `leejet/stable-diffusion.cpp`（钉 `571e42fb`，ggml 钉 `leejet/ggml` `5db9ef67`）。
 - 技术栈：前端 Vue 3 + TS + Vite + Pinia（`web/`，细节见 `web/AGENTS.md`）；引擎经 h5box 的 wali 工具链编成 wasm；
   权重 GGUF。
-- 现状：P0、P1 完成（选型、浏览器出图与原生一致），P2 界面与本地服务做完，P4 真显卡验收中；
+- 现状：P0–P2 完成，真显卡上文生、改图、放大全流程通；待 HF 发布权重（P3）与 8GB 卡验收（P4）；
   分期、状态与实测见 `docs/2026-12/设计.md` 第 3.1、4.1、5 节。
 - 工作站 `wsl-123`（ssh 工具）：一切在 `~/vixbox/` 下——`repo/`（本仓库的同步副本，h5box 在
   `repo/h5box`）、`models/`、`build/cuda/`、`cuda/`（解开的 CUDA 12.8，没装进系统）、`py/`（度量用 venv）、
@@ -20,8 +20,9 @@
     画质 `py/bin/python -I repo/engine/native/metrics.py out/<目录>`
   - 权重：`python3 -I repo/models/hf.py get repo/models/candidates.json models [名字]`（断点续传、核 SHA-256）
   - 浏览器：`sh engine/browser/build-h5box.sh`（h5box dist 加补丁）→ `node repo/engine/browser/serve.mjs
-    repo/out/sd/prep web-models 8390 [web/dist]` → Windows `node.exe drive.mjs <地址> <Chrome 目录> <输出> <用例>`；
-    给了界面目录时冒烟页在 `/smoke/`，真界面端到端用 `drive-app.mjs <地址> <Chrome 目录> <输出>`
+    repo/out/sd/prep web-models 8390 [web/dist]` → Windows `node.exe drive.mjs <地址> <Chrome 目录>
+    <输出> <用例>`（给了界面目录时冒烟页在 `/smoke/`）；真界面端到端（出图→当参考图改图→放大→刷新）
+    用 `drive-app.mjs <地址> <Chrome 目录> <输出>`
   - 前端（本机）：`cd web && npm test && npm run build`
 
 ## 项目目录树
@@ -71,5 +72,9 @@ flowchart TB
   合入后删补丁、重钉子模块。查法：逐段权重哈希对原生，再按张量追最后一次上传。
 - 12-12 23:45 WebGPU 不需要 F32 精度补丁（512² 加不加 PSNR 无差）；日后黑图 / NaN 先查 FF 下投影、to_out 的 f16 溢出。
 - 12-13 02:05 选型定 DiT AD-Q4_K + 编码器 IQ4_XS 去头（3882 MiB，进 4 GiB），双种子 LPIPS 见设计 3.1。
+- 12-13 02:41 浏览器里崩在调度器拷贝断言（`ggml_are_same_layout`）多半是 WebGPU 缺算子、图被切碎：先跑
+  `test-backend-ops support -b WebGPU` 查覆盖（放大缺 LEAKY_RELU，已补丁）。
+- 12-13 03:00 h5box 的 `{type:'opfs'}` 挂载只在挂上时读一遍目录，页面后来写进 OPFS 的文件盒里看不到
+  （`invalidate()` 对它无效）：权重组合变了 `local/box.ts` 重挂 /models。
 - 12-13 02:05 浏览器性能（5060 Ti）：512² 约 95 s、1024² 约 370 s；矩阵乘约 2 TFLOPS 是瓶颈（峰值 1/10）；
   flash attention 更慢不开；DiT 4007 MiB 超预算，每步从 OPFS 重读。提速方向见设计 4.1，待用户定默认分辨率。
