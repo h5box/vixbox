@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds stable-diffusion.cpp for h5box: sd-cli.wasm and sd-server.wasm, on the CPU (wasm-simd128, threads) and on
+# Builds stable-diffusion.cpp for h5box: sd-cli.wasm and sd-server.wasm (and ggml's test-backend-ops.wasm, which
+# checks the WebGPU backend against the CPU), on the CPU (wasm-simd128, threads) and on
 # WebGPU (ggml-webgpu on h5box's libwebgpu). Runs inside h5box's toolchain image (sc3 or later), from the repository
 # root:
 #
@@ -138,10 +139,9 @@ step cmake cmake -S "$sd" -B "$build" -G Ninja \
   -DCMAKE_EXE_LINKER_FLAGS="$ldflags" \
   -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF \
   -DGGML_WEBGPU=ON -DDawn_DIR="$webgpu" \
-  -DSD_OPENSSL=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_SERVER_BUILD_FRONTEND=OFF
-step build cmake --build "$build" -j "$jobs" --target sd-cli sd-server
-cp "$build/bin/sd-cli" "$out/sd-cli.wasm"
-cp "$build/bin/sd-server" "$out/sd-server.wasm"
+  -DSD_OPENSSL=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_SERVER_BUILD_FRONTEND=OFF -DGGML_BUILD_TESTS=ON
+step build cmake --build "$build" -j "$jobs" --target sd-cli sd-server test-backend-ops
+for p in sd-cli sd-server test-backend-ops; do cp "$build/bin/$p" "$out/$p.wasm"; done
 
 lic="$out/licenses"
 cp "$sd/LICENSE" "$lic/stable-diffusion.cpp.txt"
@@ -157,6 +157,6 @@ h5box=$(git -C "$tc" rev-parse HEAD 2>/dev/null || echo unknown)
   echo "webgpu.h $(sha256sum "$header" | cut -d' ' -f1) (the image's sysroot)"
   echo "SOURCE_DATE_EPOCH $SOURCE_DATE_EPOCH"
   echo
-  for p in sd-cli sd-server; do echo "$(wc -c <"$out/$p.wasm") $(sha256sum "$out/$p.wasm" | cut -d' ' -f1) $p.wasm"; done
+  for p in sd-cli sd-server test-backend-ops; do echo "$(wc -c <"$out/$p.wasm") $(sha256sum "$out/$p.wasm" | cut -d' ' -f1) $p.wasm"; done
 } >"$out/versions.txt"
 echo "sd.cpp: $out ($(($(date +%s) - start)) s)"

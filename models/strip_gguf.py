@@ -3,9 +3,9 @@
 
   strip_gguf.py <in.gguf> <out.gguf> <tensor name>...
 
-Used for the text encoder: Qwen-Image reads the LLM's last hidden state before the final norm, so the LM head
-(output.weight) and the final norm (output_norm.weight) are never loaded. Follows gguf-py's own
-gguf_new_metadata.py copy loop; needs the gguf package.
+Used for the text encoder: Qwen-Image reads the LLM's hidden states, never the LM head (output.weight), so that
+can go. The final norm (output_norm.weight) stays: sd.cpp checks that it is in the file although it does not use
+it. Follows gguf-py's own gguf_new_metadata.py copy loop; needs the gguf package.
 """
 import sys
 

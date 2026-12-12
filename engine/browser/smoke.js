@@ -1,4 +1,4 @@
-// 引擎冒烟页（drive.mjs 驱动）：模型流式拷进 OPFS，h5box 里跑 sd-cli.wasm（WebGPU），出图读回。
+// 引擎冒烟页（drive.mjs 驱动）：模型流式拷进 OPFS，h5box 里跑 apps/ 的程序（sd-cli 等，WebGPU），出图读回。
 import { boot } from './h5box/h5box.js';
 
 /** OPFS 下放模型的目录，盒里挂在 /models。 */
@@ -67,16 +67,21 @@ async function stage(names) {
   return done;
 }
 
-/** 开盒、懒装 sd-cli、挂 OPFS 模型目录；返回耗时（毫秒）。 */
-async function start() {
+/** 开盒、把 apps/<名>.wasm 懒装成 /usr/bin/<名>、挂 OPFS 模型目录；返回耗时（毫秒）。 */
+async function start(programs) {
   const t0 = performance.now();
   box = await boot({ baseUrl: new URL('h5box/', location.href) });
-  const app = new URL('apps/sd-cli.wasm', location.href).href;
-  const head = await fetch(app, { method: 'HEAD', cache: 'no-store' });
-  const size = Number(head.headers.get('content-length'));
-  // 换了构建就换地址：盒子按地址缓存懒装的文件。
-  const version = (head.headers.get('etag') ?? '').replace(/\W/g, '');
-  await box.installFiles([{ path: '/usr/bin/sd-cli', url: `${app}?v=${version}`, size, mode: 0o755 }]);
+  const files = [];
+  for (const name of programs) {
+    const app = new URL(`apps/${name}.wasm`, location.href).href;
+    const head = await fetch(app, { method: 'HEAD', cache: 'no-store' });
+    if (!head.ok) throw new Error(`apps/${name}.wasm: HTTP ${head.status}`);
+    const size = Number(head.headers.get('content-length'));
+    // 换了构建就换地址：盒子按地址缓存懒装的文件。
+    const version = (head.headers.get('etag') ?? '').replace(/\W/g, '');
+    files.push({ path: `/usr/bin/${name}`, url: `${app}?v=${version}`, size, mode: 0o755 });
+  }
+  await box.installFiles(files);
   await box.mount('/models', { type: 'opfs', directory: MODELS });
   return Math.round(performance.now() - t0);
 }
@@ -91,15 +96,15 @@ function lines(onLine) {
   };
 }
 
-/** 跑一次 sd-cli（args 里用 /tmp/out.png 作 -o）；返回退出码、耗时、日志与 base64 的出图。 */
-async function run(args, env = {}) {
+/** 跑一次 /usr/bin/<program>（出图写 /tmp/out.png）；返回退出码、耗时、日志与 base64 的出图。 */
+async function run(program, args, env = {}) {
   const log = [];
   const take = lines((line) => {
     log.push(line);
     if (!/\|\s*\d+\/\d+ - /.test(line)) say(line);
   });
   const t0 = performance.now();
-  const code = await box.run('/usr/bin/sd-cli', args, { env, cwd: '/models', onStdout: take, onStderr: take });
+  const code = await box.run(`/usr/bin/${program}`, args, { env, cwd: '/models', onStdout: take, onStderr: take });
   const ms = Math.round(performance.now() - t0);
   let png = null;
   if (await box.exists(OUT)) {
