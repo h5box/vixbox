@@ -1,0 +1,90 @@
+/* 顶栏（logo、在跑几个、引擎）：半透明浮在作品流上。引擎胶囊永远在最右，状态变了只改内容和颜色，不挪位置 */
+
+.topbar {
+  position: fixed; inset: 0 0 auto 0; z-index: 30; height: 56px;
+  display: flex; align-items: center; gap: 12px; padding: 0 16px 0 22px;
+  background: linear-gradient(to bottom, rgba(10, 10, 12, .94), rgba(10, 10, 12, .74));
+  backdrop-filter: blur(16px) saturate(140%);
+  border-bottom: 1px solid var(--line);
+}
+.topbar button:focus-visible, .menu button:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+
+.brand { display: flex; align-items: center; color: var(--t1); border-radius: var(--r-sm); }
+.lockup { display: inline-flex; align-items: center; }
+.lockup svg { display: block; flex: none; }
+.top-r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+/* 在跑几个：只在有任务时出现 */
+.top-run {
+  height: 32px; padding: 0 12px 0 10px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 7px;
+  color: var(--t2); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  transition: background var(--d-1), color var(--d-1);
+}
+.top-run .i { color: var(--ac-2); animation: spin 1.1s linear infinite; }
+@media (hover: hover) { .top-run:hover { background: var(--fill); color: var(--t1); } }
+
+/* 回收站：一个垃圾桶，里面有东西时右上角挂个数 */
+.top-trash {
+  position: relative; width: 32px; height: 32px; border-radius: 999px; flex: none;
+  display: grid; place-items: center; color: var(--t2);
+  transition: background var(--d-1), color var(--d-1);
+}
+.top-n {
+  position: absolute; right: -3px; top: -2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--fill-3); color: var(--t1); font-size: 10px; font-weight: 600; line-height: 16px; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) { .top-trash:hover { background: var(--fill); color: var(--t1); } }
+
+/* 引擎：本机中性；远端开机就计费，整颗琥珀色；出了问题整颗红色 */
+.eng {
+  height: 32px; padding: 0 9px 0 11px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 7px;
+  background: var(--fill); border: 1px solid var(--line-2);
+  color: var(--t1); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  transition: background var(--d-1), border-color var(--d-1);
+}
+.eng .chev { color: var(--t3); }
+.eng-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: var(--ok); box-shadow: 0 0 0 3px rgba(62, 207, 142, .16);
+}
+.eng-dot.bad { background: var(--bad); box-shadow: 0 0 0 3px rgba(255, 107, 107, .18); }
+.eng-fee {
+  height: 18px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; line-height: 18px; font-weight: 600;
+  background: rgba(245, 176, 65, .2); color: var(--warn-t);
+}
+.eng.remote { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-t); }
+.eng.remote .chev { color: rgba(255, 214, 153, .6); }
+.eng.bad { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad-t); }
+.eng.bad .chev { color: rgba(255, 184, 184, .6); }
+.eng.open { box-shadow: 0 0 0 3px rgba(255, 255, 255, .05); }
+@media (hover: hover) { .eng:not(.remote):not(.bad):hover { background: var(--fill-2); } }
+
+/* 「在哪台上跑」下拉：挂在 body 上贴胶囊右下（.menu 的外观在 gallery.css，跟卡片「⋯」一套） */
+.eng-menu { position: fixed; width: 320px; max-width: calc(100vw - 16px); }
+.menu > .eng-row { height: auto; border: 1px solid transparent; }   /* 其余跟菜单行一样（.menu > button） */
+.eng-row + .eng-row { margin-top: 4px; }
+.eng-row.on { background: var(--fill-2); border-color: var(--line-2); }
+.eng-row.on.warm { background: var(--warn-bg); border-color: var(--warn-line); }
+.eng-row.off { opacity: .55; }
+@media (hover: hover) { .menu > .eng-row:not(.on):hover { background: var(--fill); } }
+.eng-ic {
+  width: 36px; height: 36px; border-radius: 10px; flex: none;
+  display: grid; place-items: center; background: var(--fill-2); color: var(--t2);
+}
+.eng-row.warm .eng-ic { background: rgba(245, 176, 65, .16); color: var(--warn); }
+.eng-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.eng-tx b { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.eng-tx small { font-size: 11.5px; color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 当前那台打勾：本机是「选中」的紫色，远端跟着整行的琥珀色 */
+.menu > .eng-row > .check { color: var(--ac-2); }
+.menu > .eng-row.warm > .check { color: var(--warn); }
+
+@media (max-width: 640px) {
+  .topbar { height: 52px; padding: 0 10px 0 14px; }
+  .top-run { padding: 0 9px; }
+  .top-run span { display: none; }
+  .eng { height: 30px; padding: 0 7px 0 9px; font-size: 12px; }
+}

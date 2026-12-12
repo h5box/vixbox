@@ -1,0 +1,489 @@
+/* 输入区（新设计 §5）：素材位、描述、胶囊行、发送键、弹层（桌面浮在上方 / 手机底部抽屉）、拖文件蒙层。
+   位置固定、只变内容和颜色；紫色只给选中和主操作，琥珀只给「花钱 / 有代价」。 */
+
+/* ════════ 卡片 ════════ */
+
+/* 背后从底色渐隐的遮罩（.cmp-fade）归作品流画，高度同样跟着 --cmp-h（卡片实际高度，ComposerBar 设） */
+.composer {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  display: flex; justify-content: center; padding: 0 16px 24px;
+  pointer-events: none;   /* 两边空白处不挡作品区 */
+}
+.cmp { pointer-events: auto; position: relative; width: min(800px, 100%); }
+.cmp-card {
+  position: relative; padding: 12px;
+  background: linear-gradient(to bottom, rgba(34, 34, 40, .8), rgba(22, 22, 27, .8));
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line-2); border-radius: var(--r-2xl);
+  box-shadow: var(--sh-3), var(--hl);
+  transition: border-color var(--d-2), box-shadow var(--d-2);
+}
+.cmp-card.focus { border-color: rgba(255, 255, 255, .17); box-shadow: var(--sh-3), var(--hl), 0 0 0 4px rgba(139, 124, 255, .08); }
+.cmp-card.remote { border-color: rgba(245, 176, 65, .28); }   /* 远端开机计费：被动提示，不占位置 */
+.cmp-card.nag { border-color: var(--warn-line); }
+/* 键盘焦点：按钮一律紫色焦点环；描述框聚焦时由卡片描边提亮表示 */
+.cmp button:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+
+/* 发不出去的原因（引擎连不上、没启动、没有能用的模型）：卡片顶上一条，写清楚怎么办 */
+.cmp-notice {
+  display: flex; align-items: center; gap: 10px;
+  margin: -2px -2px 12px; padding: 8px 8px 8px 12px; border-radius: 12px;
+  background: var(--bad-bg); border: 1px solid var(--bad-line); color: var(--bad-t); font-size: 12.5px;
+}
+.cmp-notice > svg { flex: none; }
+.cmp-notice > span { flex: 1; min-width: 0; }
+.cmp-notice small { margin-left: 6px; font-size: 12px; color: rgba(255, 184, 184, .66); }
+.cmp-notice.warm { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-t); }
+.cmp-notice.warm small { color: rgba(255, 214, 153, .66); }
+.cmp-notice .btn { height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; flex: none; }
+
+.cmp-main { display: flex; gap: 12px; align-items: flex-start; }
+.cmp-text {
+  flex: 1; min-width: 0; display: block; resize: none; border: 0; outline: 0; background: transparent;
+  min-height: 60px; max-height: 216px; padding: 4px 2px 0;
+  font-size: 15px; line-height: 1.6; color: var(--t1);
+}
+.cmp-text::placeholder { color: var(--t3); }
+.cmp-text.nag::placeholder { color: var(--warn); }
+.cmp-text.drop-target { outline: 1px dashed var(--ac-line); outline-offset: 2px; border-radius: 8px; }
+
+/* ════════ A 素材位 ════════ */
+
+.cmp-media { flex: none; }
+
+/* 没有参考图：一张虚线「＋」卡 */
+.ref-add {
+  width: 60px; height: 60px; border-radius: 13px; flex: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border: 1px dashed var(--line-3); background: var(--fill); color: var(--t2);
+  transition: border-color var(--d-1), background var(--d-1), color var(--d-1);
+}
+.ref-add small { font-size: 10.5px; line-height: 1; color: var(--t3); }
+.ref-add:disabled { opacity: .5; }
+
+/* 多张：叠成一小摞（最多画 3 张，微微错开），右上角写几张 */
+.ref-stack { position: relative; width: 60px; height: 60px; flex: none; display: block; }
+.ref-stack .rs {
+  position: absolute; left: 3px; top: 3px; width: 54px; height: 54px; border-radius: 11px; object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, .9); box-shadow: 0 6px 14px rgba(0, 0, 0, .55);
+  transition: transform var(--d-3) var(--e-out);
+}
+.ref-stack .rs:nth-last-of-type(2) { transform: rotate(-7deg) translate(1px, 1px); }
+.ref-stack .rs:nth-last-of-type(1):not(:only-of-type) { transform: rotate(4deg) translate(3px, -1px); }
+.ref-stack.open .rs:nth-last-of-type(2) { transform: rotate(-10deg) translate(-1px, 2px); }
+.ref-stack.open .rs:nth-last-of-type(1):not(:only-of-type) { transform: rotate(7deg) translate(5px, -2px); }
+.ref-n {
+  position: absolute; right: -7px; top: -7px; z-index: 2;
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: #fff; color: #111; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
+  font-variant-numeric: tabular-nums; box-shadow: 0 2px 6px rgba(0, 0, 0, .5);
+}
+
+/* 改图中：底图（重绘叠着蒙版、扩图补了灰边），紫色描边 + 外圈说明「现在在改这张」 */
+.edit-src {
+  position: relative; display: block; width: 60px; height: 60px; border-radius: 13px; overflow: hidden; flex: none;
+  border: 1.5px solid var(--ac-line); box-shadow: 0 0 0 3px var(--ac-bg); cursor: zoom-in;
+}
+.edit-src img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.edit-l {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 0 4px; text-align: center;
+  font-size: 10.5px; line-height: 1; color: #fff; background: linear-gradient(to top, rgba(0, 0, 0, .75), transparent);
+}
+.edit-src.op { background: #808080; }             /* 扩图：灰边就是模型看到的样子，整张放进来 */
+.edit-src.op img { object-fit: contain; }
+
+/* 上传中：半透明 + 小转圈，发送时等它传完 */
+.uploading img { opacity: .45; }
+.upl {
+  position: absolute; left: 50%; top: 50%; z-index: 3; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  border-radius: 50%; border: 2px solid rgba(255, 255, 255, .3); border-top-color: #fff;
+  animation: spin .9s linear infinite;
+}
+
+/* ════════ C 控制行 ════════ */
+
+.cmp-bar { display: flex; align-items: center; gap: 6px; margin-top: 10px; min-width: 0; }
+.vsep { width: 1px; height: 18px; background: var(--line-2); margin: 0 4px; flex: none; }
+
+/* C1 模式：底比胶囊暗一档，选中那格浮起来 */
+.seg-mode { flex: none; padding: 2px; border-radius: 10px; }
+.seg-mode > button { flex: none; height: 28px; padding: 0 10px 0 9px; }
+/* 改图时替换掉模式拨片：一颗带退出的紫色标签 */
+.edit-chip {
+  flex: none; height: 32px; padding: 0 4px 0 10px; border-radius: 10px;
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--ac-bg); border: 1px solid var(--ac-line); color: #ddd8ff; font-weight: 500;
+}
+.edit-chip .i { color: var(--ac-2); }
+.edit-chip .x { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: var(--ac-2); }
+
+/* C2–C5 胶囊：放不下时横滑，两头渐隐（滚动条藏起来了），给发送键留出位置 */
+.pills {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+}
+.pills::-webkit-scrollbar { display: none; }
+.pills.more-r {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.pills.more-l {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+.pills.more-l.more-r {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+.pill {
+  flex: none; max-width: 220px; height: 32px; padding: 0 11px 0 9px; border-radius: var(--r-md);
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--fill); border: 1px solid transparent; color: var(--t1);
+  font-size: 13px; font-weight: 500; white-space: nowrap;
+  transition: background var(--d-1), border-color var(--d-1), color var(--d-1);
+}
+.pills .pill:focus-visible { outline-offset: -2px; }   /* 横滑的容器会把外扩的焦点环裁掉 */
+.pill .v { overflow: hidden; text-overflow: ellipsis; }
+.pill .i { color: var(--t2); }
+.pill .k { color: var(--t3); font-weight: 400; }
+.pill.off, .pill.off .i { color: var(--t3); }
+.pill.open { background: var(--ac-bg); border-color: var(--ac-line); color: #fff; }
+.pill.open .i { color: var(--ac-2); }
+.pill-thumb { width: 20px; height: 20px; border-radius: 6px; object-fit: cover; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); }
+.pill-shape { display: block; flex: none; border: 1.6px solid var(--t2); border-radius: 3px; }
+.pill.open .pill-shape { border-color: var(--ac-2); }
+.pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ac-2); flex: none; }
+.pill-dot.warn { background: var(--warn); }
+.pill .mini { color: var(--t3); }
+.m-only { display: none; }
+
+/* D 发送：右下角固定。描述空着是灰的（仍可点，点了就地提示）；引擎不可用时禁用 */
+.cmp-go { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; padding-left: 6px; }
+.cmp-count { font-size: 11.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.cmp-count.over { color: var(--bad); }
+.send {
+  position: relative; width: 40px; height: 40px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; color: #fff;
+  background: var(--ac-grad);
+  box-shadow: var(--ac-glow), inset 0 1px 0 rgba(255, 255, 255, .25);
+  transition: transform var(--d-1), filter var(--d-1), background var(--d-2);
+}
+.send.idle { background: var(--fill-3); color: var(--t2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+.send:disabled { background: var(--fill); color: var(--t4); box-shadow: none; }
+.send:not(:disabled):active { transform: scale(.94); }
+.send .spin { animation: spin 1s linear infinite; }
+/* 远端：右上角一个琥珀色云朵（开机计费） */
+.send-fee {
+  position: absolute; right: -4px; top: -4px; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--warn); color: #241600; box-shadow: 0 0 0 2px #1c1c22;
+}
+
+/* 退档说明：悬停挂着琥珀点的胶囊时浮在卡片上沿，小尖角指着那颗胶囊 */
+.tip {
+  position: absolute; bottom: calc(100% - 6px); z-index: 6; transform: translateX(calc(-100% + 35px));
+  display: flex; align-items: center; gap: 7px; padding: 8px 11px; border-radius: 10px;
+  background: #26262d; border: 1px solid var(--warn-line); color: var(--warn-t); font-size: 12px; white-space: nowrap;
+  box-shadow: var(--sh-2); pointer-events: none; animation: rise var(--d-2) var(--e-out);
+}
+.tip::after {
+  content: ""; position: absolute; right: 30px; bottom: -6px; width: 10px; height: 10px; background: #26262d;
+  border-right: 1px solid var(--warn-line); border-bottom: 1px solid var(--warn-line); transform: rotate(45deg);
+}
+.tip svg { color: var(--warn); flex: none; }
+
+/* ════════ 弹层（桌面从输入区上方 10px 弹出，贴着胶囊左缘） ════════ */
+
+.pop {
+  position: absolute; bottom: calc(100% + 10px); left: 0; z-index: 5; max-width: 100%;
+  background: var(--glass-2); backdrop-filter: var(--blur);
+  border: 1px solid var(--line-2); border-radius: var(--r-xl);
+  box-shadow: var(--sh-3), var(--hl);
+  padding: 14px;
+  max-height: calc(100vh - var(--cmp-h) - 110px); overflow-y: auto; overscroll-behavior: contain;
+  animation: rise var(--d-2) var(--e-out);
+}
+.pop-model { width: 400px; }
+.pop-size { width: 420px; }
+.pop-advanced { width: 460px; }
+.pop-tray { width: 380px; }
+.pop-param { width: 340px; }
+.pop-veil { display: none; }
+.pop-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 2px 12px; min-height: 20px; }
+.pop-hd.m-only { display: none; }
+.pop-title { font-size: 13.5px; font-weight: 600; }
+.pop-title em { font-style: normal; color: var(--t3); font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.pop-sub { font-size: 11.5px; color: var(--t3); display: inline-flex; align-items: center; gap: 5px; }
+.pop-x { display: none; }
+.pop-sec + .pop-sec { margin-top: 16px; }
+.pop-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--t2); margin: 0 2px 8px; }
+.pop-param .pop-label { margin-top: 16px; }
+.pop-aside { font-size: 11.5px; color: var(--t3); display: inline-flex; align-items: center; gap: 5px; }
+.pop-aside.ac { color: var(--ac-2); }
+.pop-note { font-size: 11.5px; line-height: 1.55; color: var(--t3); margin: 8px 2px 0; }
+
+/* 托盘里的关键帧时间（改选中的那张）：一条时间轴（每张一个缩略图点，选中的描紫边，钉住的右上角一个点；
+   这一张能拖到的那段亮着）+ 滑杆 */
+.kf-edit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.kf-edit .pop-label { margin-bottom: 4px; }
+.kf-track { position: relative; height: 44px; margin: 2px 15px 0; }
+.kf-track::before {
+  content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; border-radius: 1px;
+  background: var(--fill-3);
+}
+.kf-span { position: absolute; top: calc(50% - 2px); height: 4px; border-radius: 2px; background: var(--ac-line); }
+/* 没选中的压暗图、不压整个点：点是实心的，时间轴那条线不会透过来 */
+.kf-dot {
+  position: absolute; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%); border-radius: 8px;
+  overflow: hidden; border: 1.5px solid rgba(255, 255, 255, .5); background: var(--bg-2);
+  transition: border-color var(--d-1), box-shadow var(--d-1);
+}
+.kf-dot img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .72; transition: opacity var(--d-1); }
+.kf-dot.on { z-index: 1; border-color: var(--ac); box-shadow: 0 0 0 3px var(--ac-bg); }
+.kf-dot.on img { opacity: 1; }
+.kf-dot.pinned::after {
+  content: ""; position: absolute; right: 2px; top: 2px; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ac-2); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5);
+}
+.kf-scale { display: flex; justify-content: space-between; margin: 0 0 10px; font-size: 11px; color: var(--t3); }
+.kf-edit .range output { width: 40px; }
+.kf-acts { display: flex; gap: 2px; }
+.kf-acts .txt-btn { margin-left: 0; }
+.kf-acts .txt-btn:disabled { color: var(--t4); }
+.pop-note.warn { color: var(--warn); }
+.txt-btn {
+  height: 26px; padding: 0 8px; border-radius: 7px; margin-left: auto;
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--t2);
+}
+
+/* 模型：最近成品当封面，默认标签、跑过几次、中位耗时，当前的打勾，没下载的灰掉 */
+.mlist { display: flex; flex-direction: column; gap: 4px; }
+.mrow {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px 8px 8px; border-radius: 13px;
+  border: 1px solid transparent; text-align: left;
+}
+.mrow.on { background: var(--ac-bg); border-color: var(--ac-line); }
+.mrow:disabled { opacity: .5; }
+.mthumb {
+  width: 54px; height: 54px; border-radius: 11px; overflow: hidden; flex: none;
+  display: grid; place-items: center; background: var(--bg-1); color: var(--t3); box-shadow: inset 0 0 0 1px var(--line);
+}
+.mthumb img, .mthumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mname { font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mname > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.msub { font-size: 12px; color: var(--t2); }
+.mstat { font-size: 11.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.mrow .check { color: var(--ac-2); flex: none; }
+.model-empty { padding: 14px 8px 10px; text-align: center; color: var(--t2); font-size: 12.5px; }
+.model-empty p { margin: 0 0 12px; }
+.mode-tabs { margin: 0 0 12px; }
+
+/* 比例 · 清晰度：比例块画出形状，清晰度分段写像素 */
+.ratios { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.ratio {
+  height: 80px; border-radius: 12px; border: 1px solid transparent; background: var(--fill); color: var(--t2);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; padding-bottom: 10px;
+}
+.ratio .box { height: 32px; display: flex; align-items: center; justify-content: center; }
+.ratio .box i { display: block; border: 1.6px solid currentColor; border-radius: 3.5px; }
+.ratio b { font-size: 12.5px; font-weight: 600; line-height: 1; color: var(--t1); font-variant-numeric: tabular-nums; }
+.ratio small { font-size: 10.5px; line-height: 1; color: var(--t3); }
+.ratio.on { background: var(--ac-bg); border-color: var(--ac-line); color: var(--ac-2); }
+
+/* 单选卡片：选项自带说明时用（模式、倍数…），选中紫描边 + 勾 */
+.rcards { display: flex; flex-direction: column; gap: 6px; }
+/* 弹层里卡片多了（千问模式六张）列表自己滚：固定最高，下面的强度、步数一直看得见 */
+.pop .rcards {
+  position: relative; max-height: min(280px, 38vh); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--line-3) transparent;
+}
+.rcard {
+  width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: center;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid transparent; background: var(--fill); text-align: left;
+}
+.rcard b { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.rcard .rnote { grid-column: 1; font-size: 11.5px; line-height: 1.5; color: var(--t3); }
+.rcard em, .rcard .check { grid-row: 1 / span 2; grid-column: 2; }
+.rcard em { font-style: normal; font-size: 12px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.rcard .check { color: var(--ac-2); }
+.rcard.on { background: var(--ac-bg); border-color: var(--ac-line); }
+.rcard.on .rnote { color: var(--t2); }
+.rcard:disabled { opacity: .5; }
+
+/* 开关 + 强度（Mystic） */
+.trow { display: flex; align-items: center; gap: 12px; }
+.trow > div { flex: 1; min-width: 0; }
+.trow b { display: block; font-size: 13px; font-weight: 600; }
+.trow small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.5; color: var(--t3); }
+.trow + .range, .rcards + .range { margin-top: 14px; }   /* Mystic 开关、千问模式卡片下面的强度 */
+.switch:disabled { opacity: .4; }
+
+/* 滑杆：原生 range 画成设计稿的细轨道，已选那段紫色（--p 由控件按取值给） */
+.slider {
+  flex: 1; min-width: 0; height: 18px; margin: 0; background: transparent; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--ac) var(--p, 0%), var(--fill-3) var(--p, 0%));
+}
+.slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill-3); }
+.slider::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--ac); }
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 0 4px rgba(139, 124, 255, .18);
+}
+.slider::-moz-range-thumb {
+  width: 14px; height: 14px; border: 0; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 0 4px rgba(139, 124, 255, .18);
+}
+.slider:focus-visible { outline: none; }
+.slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg-2), 0 0 0 4px var(--ac); }
+
+/* 高级：一行 = 左边名字 + 右边控件 */
+.form { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 14px 12px; align-items: start; }
+.flabel { font-size: 12.5px; line-height: 36px; color: var(--t2); white-space: nowrap; }
+.fctl { min-width: 0; }
+.fnote { font-size: 11.5px; line-height: 1.5; color: var(--t3); margin: 6px 2px 0; }
+.fnote.warn { color: var(--warn); }
+.fnote.empty { margin: 0; line-height: 36px; }
+.frow { display: flex; gap: 6px; align-items: center; }
+.form .range { margin-top: 10px; }
+.select {
+  width: 100%; height: 36px; padding: 0 10px; border-radius: 10px;
+  display: flex; align-items: center; gap: 8px; text-align: left;
+  background: rgba(0, 0, 0, .28); border: 1px solid var(--line-2); color: var(--t1);
+}
+.select span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select svg { color: var(--t3); flex: none; }
+.opt-list {
+  margin-top: 6px; padding: 4px; border-radius: 12px; border: 1px solid var(--line-2); background: rgba(0, 0, 0, .28);
+  display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto;
+}
+.opt-list .inp { height: 32px; margin-bottom: 4px; }
+.opt {
+  height: 32px; padding: 0 10px; border-radius: 8px; display: flex; align-items: center; gap: 8px;
+  text-align: left; color: var(--t1); font-size: 12.5px;
+}
+.opt span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opt.on { background: var(--ac-bg); }
+.opt svg { color: var(--ac-2); flex: none; }
+
+/* 参考图托盘：72px 缩略图一排，序号在左下、移出在右上，最后一个「＋」；视频两排（关键帧、参考图），各带排头 */
+.tray-row + .tray-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-2); }
+.tray-hd { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; }
+.tray-hd b { font-size: 12.5px; font-weight: 600; }
+.tray-hd em { font-style: normal; font-size: 11.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.tray-hd .pop-sub { margin-left: auto; }
+.tray { display: flex; flex-wrap: wrap; gap: 8px; }
+.tray.drop-in { outline: 1.5px dashed var(--ac-line); outline-offset: 4px; border-radius: 12px; }   /* 从另一排拖过来 */
+.tray-it { position: relative; width: 72px; height: 72px; border-radius: 12px; overflow: hidden; cursor: grab; flex: none; }
+.tray-it img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tray-it::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); pointer-events: none; }
+.tray-n {
+  position: absolute; left: 5px; bottom: 5px; height: 18px; min-width: 18px; padding: 0 5px; border-radius: 6px;
+  background: rgba(0, 0, 0, .66); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 18px; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tray-x {
+  position: absolute; right: 4px; top: 4px; z-index: 1; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; background: rgba(0, 0, 0, .66); color: #fff;
+}
+.tray-add {
+  width: 72px; height: 72px; border-radius: 12px; flex: none; display: grid; place-items: center;
+  border: 1px dashed var(--line-3); color: var(--t2); background: var(--fill);
+}
+.tray-it.sel::after { box-shadow: inset 0 0 0 2px var(--ac); }   /* 关键帧：正在改时间的那张 */
+.tray-it.drag { opacity: .35; }
+/* 拖动排序的插入位置：一道紫竖线 */
+.tray-it.drop::before, .tray-it.drop-end::before {
+  content: ""; position: absolute; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--ac-2); z-index: 2;
+}
+.tray-it.drop::before { left: 0; }
+.tray-it.drop-end::before { right: 0; }
+
+/* ════════ 拖文件进来：整页压暗；输入卡片上盖一块「当参考图」，上面那块正中一张「加到作品库」 ════════ */
+
+.drop-veil {
+  position: fixed; inset: 0; z-index: 92;   /* 查看器、编辑器开着也看得见（吐司 95 还在上面） */
+  background: rgba(5, 5, 7, .78); backdrop-filter: blur(6px);
+}
+.drop-gal { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: grid; place-items: center; padding: 24px; }
+.drop-card, .drop-cmp {
+  border: 1.5px dashed var(--ac-line);
+  background: radial-gradient(120% 100% at 50% 0%, rgba(139, 124, 255, .14), rgba(139, 124, 255, .04));
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  transition: opacity var(--d-1), border-color var(--d-1);
+  animation: cmp-drop-in var(--d-2) var(--e-out);
+}
+.drop-card { width: min(380px, 100%); height: 150px; border-radius: 18px; flex-direction: column; gap: 6px; }
+.drop-cmp { position: fixed; border-radius: var(--r-2xl); flex-wrap: wrap; align-content: center; gap: 4px 10px; padding: 12px; }
+.drop-cmp small { flex-basis: 100%; }
+.drop-card .i, .drop-cmp .i { color: var(--ac-2); }
+.drop-card .i { margin-bottom: 4px; }
+.drop-card b, .drop-cmp b { font-size: 14px; font-weight: 600; }
+.drop-card small, .drop-cmp small { font-size: 12px; color: var(--t3); }
+.drop-cmp.bad { border-color: var(--bad-line); background: radial-gradient(120% 100% at 50% 0%, rgba(255, 107, 107, .12), rgba(255, 107, 107, .03)); }
+.drop-cmp.bad .i { color: var(--bad); }
+/* 指针在哪块哪块亮 */
+.drop-card:not(.hot), .drop-cmp:not(.hot) { opacity: .45; }
+.drop-card.hot, .drop-cmp.hot { border-style: solid; }
+@keyframes cmp-drop-in { from { transform: scale(.96); opacity: 0; } }
+@keyframes cmp-fade-in { from { opacity: 0; } }
+
+/* ════════ 悬停（触屏上点过会一直停在悬停样子，所以只给有悬停的设备） ════════ */
+
+@media (hover: hover) {
+  .ref-add:not(:disabled):hover { border-color: var(--ac-line); background: var(--ac-bg); color: var(--ac-2); }
+  .kf-dot:hover img { opacity: 1; }
+  .edit-chip .x:hover { background: rgba(139, 124, 255, .22); color: #fff; }
+  .pill:not(.open):hover { background: var(--fill-2); }
+  .send:not(:disabled):hover { filter: brightness(1.1); }
+  .txt-btn:hover { background: var(--fill-2); color: var(--t1); }
+  .mrow:not(.on):not(:disabled):hover { background: var(--fill); }
+  .ratio:not(.on):hover { background: var(--fill-2); color: var(--t1); }
+  .rcard:not(.on):not(:disabled):hover { background: var(--fill-2); }
+  .opt:not(.on):hover { background: var(--fill-2); }
+  .select:hover { border-color: var(--line-3); }
+  .tray-add:hover { border-color: var(--ac-line); color: var(--ac-2); background: var(--ac-bg); }
+  .tray-x:hover { background: rgba(0, 0, 0, .85); }
+}
+
+/* ════════ 手机（≤ 640）：素材位缩小、模式并进模型胶囊、胶囊横滑；弹层全变底部抽屉 ════════ */
+
+@media (max-width: 640px) {
+  .composer { padding: 0 8px max(8px, env(safe-area-inset-bottom)); }
+  .cmp-card { border-radius: 20px; padding: 10px; }
+  .cmp-main { gap: 10px; }
+  .cmp-text { min-height: 46px; padding-top: 2px; }
+  .ref-add, .ref-stack, .edit-src { width: 46px; height: 46px; border-radius: 11px; }
+  .ref-add small { display: none; }
+  .ref-stack .rs { left: 2px; top: 2px; width: 42px; height: 42px; }
+  .cmp-bar { gap: 5px; margin-top: 8px; }
+  .seg-mode, .vsep, .pill .k, .pill .long, .pill-adv .v, .pill-thumb, .pill-ic { display: none; }
+  .pill .m-only { display: block; color: var(--t1); }
+  .pill { height: 34px; padding: 0 10px; gap: 5px; max-width: 150px; }
+  .cmp-go { padding-left: 8px; }   /* 渐隐的尾巴和发送键之间留条缝：胶囊不能看着像钻到发送键底下 */
+  .send { width: 38px; height: 38px; }
+  .tip { display: none; }
+
+  /* 弹层变底部抽屉：整宽、带把手和关闭，点外面或返回键关 */
+  .pop {
+    position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 78dvh;
+    border-radius: 22px 22px 0 0; border-width: 1px 0 0; padding: 22px 16px max(16px, env(safe-area-inset-bottom));
+    animation: sheet-up var(--d-4) var(--e-out);
+  }
+  .pop::before {
+    content: ""; position: absolute; left: 50%; top: 8px; width: 36px; height: 4px; margin-left: -18px;
+    border-radius: 2px; background: var(--line-3);
+  }
+  .pop-veil {
+    display: block; position: fixed; inset: 0; z-index: 4; background: rgba(0, 0, 0, .5);
+    animation: cmp-fade-in var(--d-3) var(--e-out);
+  }
+  .pop-hd.m-only { display: flex; }
+  .pop-x { display: grid; margin: -6px -6px -6px 0; }
+  .mode-tabs.m-only { display: flex; }
+  .mode-tabs > button { height: 34px; }
+  .ratio { height: 76px; }
+  .form { grid-template-columns: 52px minmax(0, 1fr); }
+}

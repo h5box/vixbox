@@ -1,0 +1,116 @@
+/* 基础件：按钮、图标按钮、标签、分段、输入框、滑杆、开关。各区的样式在同目录的区域文件里。 */
+
+.btn {
+  height: 34px; padding: 0 14px; border-radius: var(--r-md);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  background: var(--fill-2); border: 1px solid var(--line); color: var(--t1);
+  font-weight: 500; white-space: nowrap;
+  transition: background var(--d-1), border-color var(--d-1), color var(--d-1);
+}
+.btn-primary {
+  background: var(--ac-grad); border-color: transparent; color: #fff;
+  box-shadow: var(--ac-glow), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+.btn-block { width: 100%; height: 42px; border-radius: 12px; font-size: 14px; }
+@media (hover: hover) {
+  .btn:hover { background: var(--fill-3); }
+  .btn-primary:hover { background: var(--ac-grad); filter: brightness(1.08); }
+}
+
+/* 图标按钮 */
+.ib {
+  width: 32px; height: 32px; border-radius: 9px;
+  display: grid; place-items: center; color: var(--t2);
+  transition: background var(--d-1), color var(--d-1);
+}
+.ib.on { color: var(--ac-2); background: var(--ac-bg); }
+@media (hover: hover) { .ib:hover { background: var(--fill-2); color: var(--t1); } }
+/* 画面上的图标按钮：深色玻璃，任何图上都看得清 */
+.ib-g {
+  width: 30px; height: 30px; border-radius: 9px; color: #fff;
+  background: rgba(16, 16, 19, .52); border: 1px solid rgba(255, 255, 255, .1);
+  backdrop-filter: blur(12px);
+}
+@media (hover: hover) { .ib-g:hover { background: rgba(40, 40, 46, .78); } }
+.ib-g.on { background: rgba(255, 255, 255, .92); color: #111; }
+
+.tag {
+  height: 22px; padding: 0 7px; border-radius: 7px;
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 500; line-height: 1; color: rgba(255, 255, 255, .92);
+  background: rgba(12, 12, 14, .55); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, .08);
+  white-space: nowrap;
+}
+.badge {
+  height: 18px; padding: 0 6px; border-radius: 5px;
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10.5px; font-weight: 500; line-height: 1;
+  background: var(--fill-2); color: var(--t2);
+}
+.badge.ac { background: var(--ac-bg); color: var(--ac-2); }
+.badge.warn { background: var(--warn-bg); color: var(--warn-t); }
+.badge.off { background: var(--fill); color: var(--t3); }
+
+/* 分段：中性的「拨片」，选中的那格浮起来 */
+.seg {
+  display: flex; gap: 2px; padding: 3px; border-radius: 11px;
+  background: rgba(0, 0, 0, .28); border: 1px solid var(--line);
+}
+.seg > button {
+  flex: 1 1 0; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  color: var(--t2); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  position: relative;
+  transition: background var(--d-1), color var(--d-1);
+}
+.seg > button.on {
+  background: var(--fill-3); color: var(--t1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+.seg > button:disabled { color: var(--t4); }
+@media (hover: hover) { .seg > button:not(.on):not(:disabled):hover { color: var(--t1); background: var(--fill); } }
+.seg-tall > button { height: 46px; flex-direction: column; gap: 3px; }
+.seg-tall > button small { font-size: 10.5px; font-weight: 400; color: var(--t3); font-variant-numeric: tabular-nums; }
+.seg-tall > button.on small { color: var(--t2); }
+/* 选项旁的小点：warn = 能用但有代价（BF16 慢），ok = 推荐 */
+.odot { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); flex: none; }
+.odot.ok { background: var(--ok); }
+.otag { font-size: 10px; color: var(--t3); font-weight: 400; }
+
+.inp {
+  height: 36px; width: 100%; padding: 0 11px; border-radius: 10px;
+  background: rgba(0, 0, 0, .28); border: 1px solid var(--line-2); outline: none;
+  color: var(--t1); font-variant-numeric: tabular-nums;
+}
+.inp::placeholder { color: var(--t3); }
+.inp:focus { border-color: var(--ac-line); box-shadow: 0 0 0 3px var(--ac-bg); }
+
+.sq {
+  width: 36px; height: 36px; border-radius: 10px; flex: none;
+  display: grid; place-items: center; color: var(--t2);
+  background: var(--fill); border: 1px solid var(--line);
+}
+.sq.on { color: var(--ac-2); background: var(--ac-bg); border-color: var(--ac-line); }
+
+/* 滑杆：自绘轨道，数值走表格数字 */
+.range { display: flex; align-items: center; gap: 10px; }
+.range .k { font-size: 12px; color: var(--t2); flex: none; }
+.range output { width: 34px; text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: var(--fill-3); }
+.track > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--ac); }
+.track > b {
+  position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 0 4px rgba(139, 124, 255, .18);
+}
+
+.switch {
+  width: 34px; height: 20px; border-radius: 10px; position: relative; flex: none;
+  background: var(--fill-3); transition: background var(--d-2);
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); transition: transform var(--d-2) var(--e-out);
+}
+.switch.on { background: var(--ac); }
+.switch.on::after { transform: translateX(14px); }

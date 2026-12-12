@@ -119,5 +119,73 @@ async function run(program, args, env = {}) {
   return { code, ms, log: log.join('\n'), png };
 }
 
-window.vix = { gpu, stage, start, run };
+/** 盒里起着的服务：{ port, proc, log }。 */
+let server = null;
+
+async function call(path, body) {
+  const req = body === undefined ? { path } : { method: 'POST', path, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+  const res = await box.fetch(server.port, req);
+  const text = new TextDecoder().decode(res.body);
+  if (res.status >= 400) throw new Error(`${path}: HTTP ${res.status} ${text.slice(0, 300)}`);
+  return JSON.parse(text);
+}
+
+/** 后台起 /usr/bin/<program>（sd-server），等 port 上的 /sdcpp/v1/capabilities 答应；返回耗时与能力表。 */
+async function serve(program, args, env, port) {
+  const log = [];
+  const take = lines((line) => {
+    log.push(line);
+    say(line);
+  });
+  const t0 = performance.now();
+  const proc = box.run(`/usr/bin/${program}`, args, { env, cwd: '/models', onStdout: take, onStderr: take });
+  let exited = null;
+  proc.then((code) => (exited = code), (err) => (exited = String(err)));
+  server = { port, proc, log };
+  for (;;) {
+    if (exited !== null) throw new Error(`${program} 退出了（${exited}）：\n${log.slice(-20).join('\n')}`);
+    try {
+      const caps = await call('/sdcpp/v1/capabilities');
+      return { ms: Math.round(performance.now() - t0), caps };
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+}
+
+/** 提交一张图（POST /sdcpp/v1/img_gen），轮询到结束；返回耗时、各阶段耗时、出图（base64）与是否见过预览。 */
+async function generate(body) {
+  const t0 = performance.now();
+  const { id } = await call('/sdcpp/v1/img_gen', body);
+  const stages = [];
+  let previews = 0;
+  let lastPreview = '';
+  for (;;) {
+    const job = await call(`/sdcpp/v1/jobs/${id}`);
+    const p = job.progress ?? {};
+    const key = `${p.stage}/${p.detail}`;
+    if (stages.at(-1)?.key !== key) stages.push({ key, at: Math.round(performance.now() - t0) });
+    if (job.preview && `${job.preview.pass}/${job.preview.step}` !== lastPreview) {
+      lastPreview = `${job.preview.pass}/${job.preview.step}`;
+      previews++;
+    }
+    if (['completed', 'failed', 'cancelled'].includes(job.status)) {
+      const ms = Math.round(performance.now() - t0);
+      say(`${id} ${job.status} ${ms} ms ${stages.map((s) => `${s.key}@${s.at}`).join(' ')}`);
+      return { status: job.status, error: job.error, ms, stages, previews, png: job.result?.images?.[0]?.b64_json ?? null };
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** 停掉 serve() 起的服务，返回它的日志。 */
+async function stop() {
+  await server.proc.kill();
+  await server.proc.then(() => {}, () => {});
+  const log = server.log.join('\n');
+  server = null;
+  return log;
+}
+
+window.vix = { gpu, stage, start, run, serve, generate, stop };
 say('ready');
