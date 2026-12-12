@@ -1,0 +1,118 @@
+// 引擎冒烟页（drive.mjs 驱动）：模型流式拷进 OPFS，h5box 里跑 sd-cli.wasm（WebGPU），出图读回。
+import { boot } from './h5box/h5box.js';
+
+/** OPFS 下放模型的目录，盒里挂在 /models。 */
+const MODELS = 'vixbox/models';
+/** sd-cli 的 -o 写这里（盒内内存文件系统），run() 读回后删掉。 */
+const OUT = '/tmp/out.png';
+
+let box;
+
+function say(line) {
+  console.log(line);
+  document.getElementById('log').textContent += `${line}\n`;
+}
+
+async function opfsDir(path) {
+  let dir = await navigator.storage.getDirectory();
+  for (const name of path.split('/')) dir = await dir.getDirectoryHandle(name, { create: true });
+  return dir;
+}
+
+/** 页面拿到的 WebGPU 适配器（盒里进程经 GPU Worker 用同一块卡）与存储配额。 */
+async function gpu() {
+  const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+  const quota = await navigator.storage.estimate();
+  if (!adapter) return { adapter: null, quota };
+  const limits = ['maxBufferSize', 'maxStorageBufferBindingSize', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup'];
+  const { vendor, architecture, device, description, isFallbackAdapter } = adapter.info;
+  return {
+    adapter: { vendor, architecture, device, description, isFallbackAdapter },
+    features: [...adapter.features].sort(),
+    limits: Object.fromEntries(limits.map((k) => [k, adapter.limits[k]])),
+    quota,
+  };
+}
+
+/** 把 models/<名> 流式拷进 OPFS，大小相同则跳过；返回各文件字节数与耗时。 */
+async function stage(names) {
+  const dir = await opfsDir(MODELS);
+  const done = [];
+  for (const name of names) {
+    const res = await fetch(`models/${name}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`models/${name}: HTTP ${res.status}`);
+    const size = Number(res.headers.get('content-length'));
+    const handle = await dir.getFileHandle(name, { create: true });
+    if ((await handle.getFile()).size === size) {
+      await res.body.cancel();
+      done.push({ name, size, ms: 0 });
+      continue;
+    }
+    const t0 = performance.now();
+    let got = 0;
+    let next = 0;
+    const count = new TransformStream({
+      transform(chunk, ctl) {
+        got += chunk.byteLength;
+        if (got >= next) {
+          say(`${name}: ${Math.floor((got / size) * 100)}%`);
+          next += size / 10;
+        }
+        ctl.enqueue(chunk);
+      },
+    });
+    await res.body.pipeThrough(count).pipeTo(await handle.createWritable());
+    done.push({ name, size, ms: Math.round(performance.now() - t0) });
+  }
+  return done;
+}
+
+/** 开盒、懒装 sd-cli、挂 OPFS 模型目录；返回耗时（毫秒）。 */
+async function start() {
+  const t0 = performance.now();
+  box = await boot({ baseUrl: new URL('h5box/', location.href) });
+  const app = new URL('apps/sd-cli.wasm', location.href).href;
+  const head = await fetch(app, { method: 'HEAD', cache: 'no-store' });
+  const size = Number(head.headers.get('content-length'));
+  // 换了构建就换地址：盒子按地址缓存懒装的文件。
+  const version = (head.headers.get('etag') ?? '').replace(/\W/g, '');
+  await box.installFiles([{ path: '/usr/bin/sd-cli', url: `${app}?v=${version}`, size, mode: 0o755 }]);
+  await box.mount('/models', { type: 'opfs', directory: MODELS });
+  return Math.round(performance.now() - t0);
+}
+
+function lines(onLine) {
+  const dec = new TextDecoder();
+  let rest = '';
+  return (data) => {
+    const parts = (rest + dec.decode(data, { stream: true })).split(/\r?\n|\r/);
+    rest = parts.pop();
+    for (const line of parts) if (line) onLine(line);
+  };
+}
+
+/** 跑一次 sd-cli（args 里用 /tmp/out.png 作 -o）；返回退出码、耗时、日志与 base64 的出图。 */
+async function run(args, env = {}) {
+  const log = [];
+  const take = lines((line) => {
+    log.push(line);
+    if (!/\|\s*\d+\/\d+ - /.test(line)) say(line);
+  });
+  const t0 = performance.now();
+  const code = await box.run('/usr/bin/sd-cli', args, { env, cwd: '/models', onStdout: take, onStderr: take });
+  const ms = Math.round(performance.now() - t0);
+  let png = null;
+  if (await box.exists(OUT)) {
+    const bytes = await box.readFile(OUT);
+    await box.remove(OUT);
+    png = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+      reader.readAsDataURL(new Blob([bytes]));
+    });
+  }
+  return { code, ms, log: log.join('\n'), png };
+}
+
+window.vix = { gpu, stage, start, run };
+say('ready');

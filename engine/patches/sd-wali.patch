@@ -1,0 +1,66 @@
+diff --git a/src/dgl/ops/audio.cpp b/src/dgl/ops/audio.cpp
+index 29960bb..aa95af5 100644
+--- a/src/dgl/ops/audio.cpp
++++ b/src/dgl/ops/audio.cpp
+@@ -154,7 +154,7 @@ namespace sd::dgl::ops {
+             float value   = view.data[first * view.channels + i];
+             uint32_t word = 0;
+             if (pcm16)
+-                word = uint16_t(std::clamp(int(std::lround(std::clamp(value, -1.f, 1.f) * 32768)), -32768, 32767));
++                word = uint16_t(std::clamp(int(std::llround(std::clamp(value, -1.f, 1.f) * 32768)), -32768, 32767));
+             else
+                 std::memcpy(&word, &value, 4);
+             int width = pcm16 ? 2 : 4;
+diff --git a/src/model_io/gguf_reader_ext.h b/src/model_io/gguf_reader_ext.h
+index bf183f7..2b8a095 100644
+--- a/src/model_io/gguf_reader_ext.h
++++ b/src/model_io/gguf_reader_ext.h
+@@ -14,7 +14,7 @@ struct GGUFTensorInfo {
+     std::string name;
+     ggml_type type;
+     std::vector<int64_t> shape;
+-    size_t offset;
++    uint64_t offset;
+ };
+ 
+ enum class GGUFMetadataType : uint32_t {
+diff --git a/src/model_io/tensor_storage.h b/src/model_io/tensor_storage.h
+index 1062174..81cd165 100644
+--- a/src/model_io/tensor_storage.h
++++ b/src/model_io/tensor_storage.h
+@@ -37,7 +37,7 @@ struct TensorStorage {
+ 
+     TensorStorage() = default;
+ 
+-    TensorStorage(std::string name, ggml_type type, const int64_t* ne, int n_dims, size_t file_index, size_t offset = 0)
++    TensorStorage(std::string name, ggml_type type, const int64_t* ne, int n_dims, size_t file_index, uint64_t offset = 0)
+         : name(std::move(name)), type(type), n_dims(n_dims), file_index(file_index), offset(offset) {
+         for (int i = 0; i < n_dims; i++) {
+             this->ne[i] = ne[i];
+diff --git a/thirdparty/oniguruma/regint.h b/thirdparty/oniguruma/regint.h
+index df4b529..d6a5d9c 100644
+--- a/thirdparty/oniguruma/regint.h
++++ b/thirdparty/oniguruma/regint.h
+@@ -305,6 +305,8 @@ typedef unsigned __int64 uint64_t;
+ typedef unsigned long hash_data_type;
+ #elif SIZEOF_VOIDP == SIZEOF_LONG_LONG
+ typedef unsigned long long hash_data_type;
++#else
++typedef uintptr_t hash_data_type;
+ #endif
+ 
+ /* strend hash */
+diff --git a/thirdparty/oniguruma/st.h b/thirdparty/oniguruma/st.h
+index e1936e2..995e388 100644
+--- a/thirdparty/oniguruma/st.h
++++ b/thirdparty/oniguruma/st.h
+@@ -9,6 +9,9 @@
+ typedef unsigned long st_data_t;
+ #elif SIZEOF_VOIDP == SIZEOF_LONG_LONG
+ typedef unsigned long long st_data_t;
++#else
++#include <stdint.h>
++typedef uintptr_t st_data_t;
+ #endif
+ 
+ #define ST_DATA_T_DEFINED
