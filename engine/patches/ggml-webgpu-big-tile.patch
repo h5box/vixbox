@@ -1,0 +1,376 @@
+diff --git a/src/ggml-webgpu/ggml-webgpu-shader-lib.hpp b/src/ggml-webgpu/ggml-webgpu-shader-lib.hpp
+index 8c3366b..f745414 100644
+--- a/src/ggml-webgpu/ggml-webgpu-shader-lib.hpp
++++ b/src/ggml-webgpu/ggml-webgpu-shader-lib.hpp
+@@ -60,6 +60,14 @@
+ // default size for reg-tile matrix multiplication
+ #define WEBGPU_MUL_MAT_WG_SIZE 256
+ 
++// mul_mat_big_tile.wgsl: 16x16 threads of 8x8 outputs, BK 16; used from n >= WEBGPU_MUL_MAT_BIG_MIN_N
++#define WEBGPU_MUL_MAT_BIG_TILE_M    8
++#define WEBGPU_MUL_MAT_BIG_TILE_N    8
++#define WEBGPU_MUL_MAT_BIG_WG_SIZE_M 16
++#define WEBGPU_MUL_MAT_BIG_WG_SIZE_N 16
++#define WEBGPU_MUL_MAT_BIG_TILE_K    16
++#define WEBGPU_MUL_MAT_BIG_MIN_N     64
++
+ // Same hash combine function as in boost
+ template <typename T> inline void ggml_webgpu_hash_combine(size_t & seed, const T & value) {
+     seed ^= std::hash<T>{}(value) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+@@ -1319,6 +1327,7 @@ class ggml_webgpu_shader_lib {
+         mul_mat_vec_pipelines;   // fast mat-vec (n==1)
+     std::unordered_map<ggml_webgpu_mul_mat_pipeline_key, webgpu_pipeline, ggml_webgpu_mul_mat_pipeline_key_hash>
+         mul_mat_fast_pipelines;  // fast mat-mat (reg-tile or subgroup)
++    std::unordered_map<int, webgpu_pipeline> mul_mat_big_tile_pipelines;  // mat-mat for large n, by src0 type
+     std::unordered_map<ggml_webgpu_quantize_q8_pipeline_key, webgpu_pipeline, ggml_webgpu_quantize_q8_pipeline_key_hash>
+         quantize_q8_pipelines;
+     std::unordered_map<ggml_webgpu_mul_mat_id_gather_pipeline_key,
+@@ -2461,6 +2470,31 @@ class ggml_webgpu_shader_lib {
+         return mul_mat_fast_pipelines[key];
+     }
+ 
++    // 128x128 tiles (mul_mat_big_tile.wgsl); ggml_webgpu_mul_mat_big_tile_ok says when it applies.
++    webgpu_pipeline get_mul_mat_big_tile_pipeline(const ggml_webgpu_shader_lib_context & context) {
++        auto it = mul_mat_big_tile_pipelines.find(context.src0->type);
++        if (it != mul_mat_big_tile_pipelines.end()) {
++            return it->second;
++        }
++        std::string type_upper = ggml_type_name(context.src0->type);
++        std::transform(type_upper.begin(), type_upper.end(), type_upper.begin(), ::toupper);
++        auto processed = preprocessor.preprocess(wgsl_mul_mat_big_tile, { "SRC0_" + type_upper });
++
++        auto decisions                 = std::make_shared<ggml_webgpu_mul_mat_shader_decisions>();
++        decisions->tile_m              = WEBGPU_MUL_MAT_BIG_TILE_M;
++        decisions->tile_n              = WEBGPU_MUL_MAT_BIG_TILE_N;
++        decisions->wg_size_m           = WEBGPU_MUL_MAT_BIG_WG_SIZE_M;
++        decisions->wg_size_n           = WEBGPU_MUL_MAT_BIG_WG_SIZE_N;
++        decisions->wg_size             = WEBGPU_MUL_MAT_BIG_WG_SIZE_M * WEBGPU_MUL_MAT_BIG_WG_SIZE_N;
++        decisions->use_subgroup_matrix = 0;
++
++        webgpu_pipeline pipeline =
++            ggml_webgpu_create_pipeline(device, processed, std::string("mul_mat_big_tile_") + ggml_type_name(context.src0->type));
++        pipeline.context                                    = decisions;
++        mul_mat_big_tile_pipelines[context.src0->type] = pipeline;
++        return pipeline;
++    }
++
+     webgpu_pipeline get_mul_mat_id_gather_pipeline(const ggml_webgpu_shader_lib_context & context) {
+         ggml_webgpu_mul_mat_id_gather_pipeline_key key = {};
+         key.n_experts                                  = (uint32_t) context.src0->ne[2];
+diff --git a/src/ggml-webgpu/ggml-webgpu.cpp b/src/ggml-webgpu/ggml-webgpu.cpp
+index 2056946..429f038 100644
+--- a/src/ggml-webgpu/ggml-webgpu.cpp
++++ b/src/ggml-webgpu/ggml-webgpu.cpp
+@@ -1683,6 +1683,34 @@ static void ggml_webgpu_quantize_q8_dispatch(webgpu_context &
+     });
+ }
+ 
++// mul_mat_big_tile.wgsl reads src0 rows and src1 columns, and writes dst columns, as vec4 from k (or m) 0, so every
++// element offset and stride it uses must be a multiple of 4, and K of its BK.
++static bool ggml_webgpu_mul_mat_big_tile_ok(webgpu_context & ctx,
++                                            const ggml_tensor * src0,
++                                            const ggml_tensor * src1,
++                                            const ggml_tensor * dst) {
++    switch (src0->type) {
++        case GGML_TYPE_F16:
++        case GGML_TYPE_BF16:
++        case GGML_TYPE_Q4_K:
++        case GGML_TYPE_Q5_K:
++            break;
++        default:
++            return false;
++    }
++    if (src1->type != GGML_TYPE_F32 || dst->type != GGML_TYPE_F32 || dst->ne[1] < WEBGPU_MUL_MAT_BIG_MIN_N ||
++        dst->ne[0] % 4 != 0 || src0->ne[0] % WEBGPU_MUL_MAT_BIG_TILE_K != 0) {
++        return false;
++    }
++    auto vec4_aligned = [&](const ggml_tensor * t) {
++        const size_t b = 4 * ggml_type_size(t->type);
++        return ggml_webgpu_tensor_misalignment(ctx, t) % b == 0 && t->nb[1] % b == 0 && t->nb[2] % b == 0 &&
++               t->nb[3] % b == 0;
++    };
++    // quantized src0 is addressed in whole blocks, which every offset and stride already is
++    return vec4_aligned(src1) && vec4_aligned(dst) && (ggml_is_quantized(src0->type) || vec4_aligned(src0));
++}
++
+ static webgpu_encoded_op ggml_webgpu_mul_mat(webgpu_context & ctx,
+                                              ggml_tensor *    src0,
+                                              ggml_tensor *    src1,
+@@ -1720,6 +1748,8 @@ static webgpu_encoded_op ggml_webgpu_mul_mat(webgpu_context & ctx,
+             ggml_webgpu_quantize_q8_dispatch(ctx, src0, src1, dst, dispatches);
+         }
+         pipeline = ctx->shader_lib->get_mul_mat_vec_pipeline(shader_lib_ctx, src_overlap);
++    } else if (!src_overlap && ggml_webgpu_mul_mat_big_tile_ok(ctx, src0, src1, dst)) {
++        pipeline = ctx->shader_lib->get_mul_mat_big_tile_pipeline(shader_lib_ctx);
+     } else {
+         pipeline = ctx->shader_lib->get_mul_mat_fast_pipeline(shader_lib_ctx, src_overlap);
+     }
+diff --git a/src/ggml-webgpu/wgsl-shaders/mul_mat_big_tile.wgsl b/src/ggml-webgpu/wgsl-shaders/mul_mat_big_tile.wgsl
+new file mode 100644
+index 0000000..ebc60bb
+--- /dev/null
++++ b/src/ggml-webgpu/wgsl-shaders/mul_mat_big_tile.wgsl
+@@ -0,0 +1,263 @@
++enable f16;
++
++// Mat-mat for large N: 256 threads, a 128x128 output tile per workgroup, each thread 8x8 (two 4x4 blocks in m and
++// in n), BK = 16, the next k-slab prefetched into registers. src0 is converted to f16 into [k][m] shared memory,
++// src1 stays f32 in [k][n]; the inner loop is vec4 fma. Exactly one of SRC0_F16, SRC0_BF16, SRC0_Q4_K, SRC0_Q5_K.
++// The host picks this shader only when src1 and dst are f32, rows, offsets and strides allow vec4 access, K is a
++// multiple of BK and there is no src overlap; rows past m and columns past n are clamped on load and not stored.
++
++struct MulMatParams {
++    offset_src0: u32,
++    offset_src1: u32,
++    offset_dst: u32,
++    m: u32,
++    n: u32,
++    k: u32,
++    stride_01: u32,
++    stride_11: u32,
++    stride_02: u32,
++    stride_12: u32,
++    stride_03: u32,
++    stride_13: u32,
++    bs02: u32,
++    bs03: u32,
++    broadcast2: u32,
++    broadcast3: u32
++};
++
++#ifdef SRC0_F16
++@group(0) @binding(0) var<storage, read_write> src0: array<vec4<f16>>;
++#endif
++#ifdef SRC0_BF16
++@group(0) @binding(0) var<storage, read_write> src0: array<vec2<u32>>;
++#endif
++#ifdef SRC0_Q4_K
++@group(0) @binding(0) var<storage, read_write> src0: array<u32>;
++#endif
++#ifdef SRC0_Q5_K
++@group(0) @binding(0) var<storage, read_write> src0: array<u32>;
++#endif
++@group(0) @binding(1) var<storage, read_write> src1: array<vec4<f32>>;
++@group(0) @binding(2) var<storage, read_write> dst: array<vec4<f32>>;
++@group(0) @binding(3) var<uniform> params: MulMatParams;
++
++const WM = 16u;
++const WN = 16u;
++const BM = 128u;
++const BN = 128u;
++const BK = 16u;
++const THREADS = WM * WN;
++
++var<workgroup> sa: array<vec4<f16>, BK * BM / 4u>;
++var<workgroup> sb: array<vec4<f32>, BK * BN / 4u>;
++
++// K-quant 6-bit scale and min of sub-block j from the 12 scale bytes (three u32).
++fn scale_byte(w0: u32, w1: u32, w2: u32, i: u32) -> u32 {
++    return (select(select(w2, w1, i < 8u), w0, i < 4u) >> (8u * (i % 4u))) & 255u;
++}
++
++fn scale_min_k4(w0: u32, w1: u32, w2: u32, j: u32) -> vec2<f32> {
++    let b = scale_byte(w0, w1, w2, j + 4u);
++    if (j < 4u) {
++        return vec2<f32>(f32(scale_byte(w0, w1, w2, j) & 63u), f32(b & 63u));
++    }
++    return vec2<f32>(f32((b & 15u) | ((scale_byte(w0, w1, w2, j - 4u) >> 6u) << 4u)),
++                     f32((b >> 4u) | ((scale_byte(w0, w1, w2, j) >> 6u) << 4u)));
++}
++
++#ifdef SRC0_F16
++// Two vec4 of a row each: vec4 e = t + s * THREADS is row e / 4, k quad e % 4.
++fn load_a(t: u32, base: u32, om: u32, k0: u32, s: u32) -> vec4<f16> {
++    let e = t + s * THREADS;
++    let row = min(om + e / (BK / 4u), params.m - 1u);
++    return src0[(base + row * params.stride_01 + k0) / 4u + e % (BK / 4u)];
++}
++#endif
++
++#ifdef SRC0_BF16
++fn load_a(t: u32, base: u32, om: u32, k0: u32, s: u32) -> vec4<f16> {
++    let e = t + s * THREADS;
++    let row = min(om + e / (BK / 4u), params.m - 1u);
++    let w = src0[(base + row * params.stride_01 + k0) / 4u + e % (BK / 4u)];
++    return vec4<f16>(vec4<f32>(bitcast<f32>(w.x << 16u), bitcast<f32>(w.x & 0xffff0000u),
++                               bitcast<f32>(w.y << 16u), bitcast<f32>(w.y & 0xffff0000u)));
++}
++#endif
++
++#ifdef SRC0_Q4_K
++// 8 values of a row per thread: row t / 2, k k0 + (t % 2) * 8, within one 32-value sub-block.
++// Block: d, dmin (f16 x2), 12 scale bytes, 128 bytes of nibbles (64 values per 32 bytes, low then high nibble).
++fn load_a(t: u32, base: u32, om: u32, k0: u32, s: u32) -> vec4<f16> {
++    let row = min(om + t / 2u, params.m - 1u);
++    let k = k0 + (t % 2u) * 8u + s * 4u;
++    let blk = (base + row * params.stride_01 + k / 256u) * 36u;
++    let dm = unpack2x16float(src0[blk]);
++    let kb = k % 256u;
++    let c = kb / 64u;
++    let hi = (kb % 64u) / 32u;
++    let l = kb % 32u;
++    let sm = scale_min_k4(src0[blk + 1u], src0[blk + 2u], src0[blk + 3u], c * 2u + hi);
++    let q = (vec4<u32>(src0[blk + 4u + (c * 32u + l) / 4u]) >> (vec4<u32>(0u, 8u, 16u, 24u) + 4u * hi)) & vec4<u32>(15u);
++    return vec4<f16>(vec4<f32>(q) * (dm.x * sm.x) - dm.y * sm.y);
++}
++#endif
++
++#ifdef SRC0_Q5_K
++// As Q4_K, with a fifth bit per value: block d, dmin, 12 scale bytes, 32 bytes qh (bit j of byte l is the high
++// bit of value l of sub-block j), 128 bytes of nibbles.
++fn load_a(t: u32, base: u32, om: u32, k0: u32, s: u32) -> vec4<f16> {
++    let row = min(om + t / 2u, params.m - 1u);
++    let k = k0 + (t % 2u) * 8u + s * 4u;
++    let blk = (base + row * params.stride_01 + k / 256u) * 44u;
++    let dm = unpack2x16float(src0[blk]);
++    let kb = k % 256u;
++    let c = kb / 64u;
++    let hi = (kb % 64u) / 32u;
++    let l = kb % 32u;
++    let j = c * 2u + hi;
++    let sm = scale_min_k4(src0[blk + 1u], src0[blk + 2u], src0[blk + 3u], j);
++    let sh = vec4<u32>(0u, 8u, 16u, 24u);
++    let q = (vec4<u32>(src0[blk + 12u + (c * 32u + l) / 4u]) >> (sh + 4u * hi)) & vec4<u32>(15u);
++    let h = (vec4<u32>(src0[blk + 4u + l / 4u]) >> (sh + j)) & vec4<u32>(1u);
++    return vec4<f16>(vec4<f32>(q | (h << vec4<u32>(4u))) * (dm.x * sm.x) - dm.y * sm.y);
++}
++#endif
++
++#ifdef SRC0_F16
++#define A_FLOAT
++#endif
++#ifdef SRC0_BF16
++#define A_FLOAT
++#endif
++
++fn put_a(t: u32, s: u32, v: vec4<f16>) {
++#ifdef A_FLOAT
++    let e = t + s * THREADS;
++    let r = e / (BK / 4u);
++    let k = (e % (BK / 4u)) * 4u;
++#else
++    let r = t / 2u;
++    let k = (t % 2u) * 8u + s * 4u;
++#endif
++    for (var i = 0u; i < 4u; i++) {
++        sa[(k + i) * (BM / 4u) + r / 4u][r % 4u] = v[i];
++    }
++}
++
++fn load_b(t: u32, base: u32, on: u32, k0: u32, s: u32) -> vec4<f32> {
++    let e = t + s * THREADS;
++    let col = min(on + e / (BK / 4u), params.n - 1u);
++    return src1[(base + col * params.stride_11 + k0) / 4u + e % (BK / 4u)];
++}
++
++fn put_b(t: u32, s: u32, v: vec4<f32>) {
++    let e = t + s * THREADS;
++    let r = e / (BK / 4u);
++    let k = (e % (BK / 4u)) * 4u;
++    for (var i = 0u; i < 4u; i++) {
++        sb[(k + i) * (BN / 4u) + r / 4u][r % 4u] = v[i];
++    }
++}
++
++@compute @workgroup_size(THREADS)
++fn main(@builtin(workgroup_id) wg_id: vec3<u32>,
++        @builtin(local_invocation_index) t: u32,
++        @builtin(num_workgroups) num_wg: vec3<u32>) {
++    let wg_m_count = (params.m + BM - 1u) / BM;
++    let wg_n_count = (params.n + BN - 1u) / BN;
++    let wg_per_matrix = wg_m_count * wg_n_count;
++    let wg_linear = wg_id.y * num_wg.x + wg_id.x;
++    let batch_idx = wg_linear / wg_per_matrix;
++    if (batch_idx >= params.bs02 * params.broadcast2 * params.bs03 * params.broadcast3) {
++        return;
++    }
++    let wg_in_batch = wg_linear % wg_per_matrix;
++    let om = (wg_in_batch % wg_m_count) * BM;
++    let on = (wg_in_batch / wg_m_count) * BN;
++
++    let dst3_idx = batch_idx / (params.bs02 * params.broadcast2);
++    let dst2_idx = batch_idx % (params.bs02 * params.broadcast2);
++    let a_base = params.offset_src0 + (dst3_idx / params.broadcast3) * params.stride_03 +
++                 (dst2_idx / params.broadcast2) * params.stride_02;
++    let b_base = params.offset_src1 + dst3_idx * params.stride_13 + dst2_idx * params.stride_12;
++    let dst_base = params.offset_dst + dst3_idx * params.m * params.n * params.bs02 * params.broadcast2 +
++                   dst2_idx * params.m * params.n;
++
++    let lm = t % WM;
++    let ln = t / WM;
++    var c0_0 = vec4<f32>(0.0);
++    var c0_1 = vec4<f32>(0.0);
++    var c1_0 = vec4<f32>(0.0);
++    var c1_1 = vec4<f32>(0.0);
++    var c2_0 = vec4<f32>(0.0);
++    var c2_1 = vec4<f32>(0.0);
++    var c3_0 = vec4<f32>(0.0);
++    var c3_1 = vec4<f32>(0.0);
++    var c4_0 = vec4<f32>(0.0);
++    var c4_1 = vec4<f32>(0.0);
++    var c5_0 = vec4<f32>(0.0);
++    var c5_1 = vec4<f32>(0.0);
++    var c6_0 = vec4<f32>(0.0);
++    var c6_1 = vec4<f32>(0.0);
++    var c7_0 = vec4<f32>(0.0);
++    var c7_1 = vec4<f32>(0.0);
++
++    var ga0 = load_a(t, a_base, om, 0u, 0u);
++    var ga1 = load_a(t, a_base, om, 0u, 1u);
++    var gb0 = load_b(t, b_base, on, 0u, 0u);
++    var gb1 = load_b(t, b_base, on, 0u, 1u);
++    for (var k0 = 0u; k0 < params.k; k0 += BK) {
++        put_a(t, 0u, ga0);
++        put_a(t, 1u, ga1);
++        put_b(t, 0u, gb0);
++        put_b(t, 1u, gb1);
++        workgroupBarrier();
++        if (k0 + BK < params.k) {
++            ga0 = load_a(t, a_base, om, k0 + BK, 0u);
++            ga1 = load_a(t, a_base, om, k0 + BK, 1u);
++            gb0 = load_b(t, b_base, on, k0 + BK, 0u);
++            gb1 = load_b(t, b_base, on, k0 + BK, 1u);
++        }
++        for (var kk = 0u; kk < BK; kk++) {
++            let a0 = vec4<f32>(sa[kk * (BM / 4u) + 0u * WM + lm]);
++            let a1 = vec4<f32>(sa[kk * (BM / 4u) + 1u * WM + lm]);
++            let b0 = sb[kk * (BN / 4u) + 0u * WN + ln];
++            c0_0 = fma(a0, vec4<f32>(b0[0]), c0_0);
++            c0_1 = fma(a1, vec4<f32>(b0[0]), c0_1);
++            c1_0 = fma(a0, vec4<f32>(b0[1]), c1_0);
++            c1_1 = fma(a1, vec4<f32>(b0[1]), c1_1);
++            c2_0 = fma(a0, vec4<f32>(b0[2]), c2_0);
++            c2_1 = fma(a1, vec4<f32>(b0[2]), c2_1);
++            c3_0 = fma(a0, vec4<f32>(b0[3]), c3_0);
++            c3_1 = fma(a1, vec4<f32>(b0[3]), c3_1);
++            let b1 = sb[kk * (BN / 4u) + 1u * WN + ln];
++            c4_0 = fma(a0, vec4<f32>(b1[0]), c4_0);
++            c4_1 = fma(a1, vec4<f32>(b1[0]), c4_1);
++            c5_0 = fma(a0, vec4<f32>(b1[1]), c5_0);
++            c5_1 = fma(a1, vec4<f32>(b1[1]), c5_1);
++            c6_0 = fma(a0, vec4<f32>(b1[2]), c6_0);
++            c6_1 = fma(a1, vec4<f32>(b1[2]), c6_1);
++            c7_0 = fma(a0, vec4<f32>(b1[3]), c7_0);
++            c7_1 = fma(a1, vec4<f32>(b1[3]), c7_1);
++        }
++        workgroupBarrier();
++    }
++
++    let row0 = om + lm * 4u;
++    { let col = on + 0u + ln * 4u + 0u;
++        if (col < params.n) { let d = dst_base + col * params.m; if (row0 + 0u < params.m) { dst[(d + row0 + 0u) / 4u] = c0_0; } if (row0 + 64u < params.m) { dst[(d + row0 + 64u) / 4u] = c0_1; } } }
++    { let col = on + 0u + ln * 4u + 1u;
++        if (col < params.n) { let d = dst_base + col * params.m; if (row0 + 0u < params.m) { dst[(d + row0 + 0u) / 4u] = c1_0; } if (row0 + 64u < params.m) { dst[(d + row0 + 64u) / 4u] = c1_1; } } }
++    { let col = on + 0u + ln * 4u + 2u;
++        if (col < params.n) { let d = dst_base + col * params.m; if (row0 + 0u < params.m) { dst[(d + row0 + 0u) / 4u] = c2_0; } if (row0 + 64u < params.m) { dst[(d + row0 + 64u) / 4u] = c2_1; } } }
++    { let col = on + 0u + ln * 4u + 3u;
++        if (col < params.n) { let d = dst_base + col * params.m; if (row0 + 0u < params.m) { dst[(d + row0 + 0u) / 4u] = c3_0; } if (row0 + 64u < params.m) { dst[(d + row0 + 64u) / 4u] = c3_1; } } }
++    { let col = on + 64u + ln * 4u + 0u;
++        if (col < params.n) { let d = dst_base + col * params.m; if (row0 + 0u < params.m) { dst[(d + row0 + 0u) / 4u] = c4_0; } if (row0 + 64u < params.m) { dst[(d + row0 + 64u) / 4u] = c4_1; } } }
++    { let col = on + 64u + ln * 4u + 1u;
++        if (col < params.n) { let d = dst_base + col * params.m; if (row0 + 0u < params.m) { dst[(d + row0 + 0u) / 4u] = c5_0; } if (row0 + 64u < params.m) { dst[(d + row0 + 64u) / 4u] = c5_1; } } }
++    { let col = on + 64u + ln * 4u + 2u;
++        if (col < params.n) { let d = dst_base + col * params.m; if (row0 + 0u < params.m) { dst[(d + row0 + 0u) / 4u] = c6_0; } if (row0 + 64u < params.m) { dst[(d + row0 + 64u) / 4u] = c6_1; } } }
++    { let col = on + 64u + ln * 4u + 3u;
++        if (col < params.n) { let d = dst_base + col * params.m; if (row0 + 0u < params.m) { dst[(d + row0 + 0u) / 4u] = c7_0; } if (row0 + 64u < params.m) { dst[(d + row0 + 64u) / 4u] = c7_1; } } }
++}

@@ -1,0 +1,364 @@
+diff --git a/src/conditioning/llm_conditioner.cpp b/src/conditioning/llm_conditioner.cpp
+index 050b158..93346b0 100644
+--- a/src/conditioning/llm_conditioner.cpp
++++ b/src/conditioning/llm_conditioner.cpp
+@@ -21,6 +21,7 @@
+ #include "model/te/clipproj_connector.hpp"
+ #include "model/te/llm.hpp"
+ #include "model/te/ph3_image_connector.hpp"
++#include "model/te/zen_text_fusion.hpp"
+ #include "model/te/t5.hpp"
+ #include "tokenizers/mistral_tokenizer.h"
+ #include "tokenizers/qwen2_tokenizer.h"
+@@ -35,6 +36,7 @@ struct LLMEmbedder : public Conditioner {
+     std::shared_ptr<T5Runner> byt5;
+     std::shared_ptr<PH3ImageTextConnectorRunner> ph3_connector;
+     std::shared_ptr<ClipProjConnectorRunner> clipproj_connector;
++    std::shared_ptr<ZenFusion::Runner> zen_fusion;
+ 
+     bool supports_prompt_images() const override {
+         return llm->supports_prompt_images();
+@@ -73,6 +75,9 @@ struct LLMEmbedder : public Conditioner {
+             if (version == VERSION_MOSS_IMAGE) {
+                 throw std::runtime_error("MOSS-Image requires the official Qwen3.5 tokenizer.json; pass --tokenizer FILE or set the tokenizer context option");
+             }
++            if (version == VERSION_QWEN_IMAGE_2_1 && ZenFusion::Config::present(tensor_storage_map)) {
++                throw std::runtime_error("Zen text fusion requires the Qwen3.5 tokenizer.json; pass --tokenizer FILE or set the tokenizer context option");
++            }
+         }
+         LLM::LLMArch arch = LLM::LLMArch::QWEN2_5_VL;
+         if (version == VERSION_FLUX2) {
+@@ -101,6 +106,9 @@ struct LLMEmbedder : public Conditioner {
+         } else if (version == VERSION_MOSS_IMAGE) {
+             arch = LLM::LLMArch::QWEN3_5;
+         }
++        if (version == VERSION_QWEN_IMAGE_2_1 && ZenFusion::Config::present(tensor_storage_map)) {
++            arch = LLM::LLMArch::QWEN3_5;  // Zen: Qwen3.5-0.8B with the text_fusion adapter
++        }
+         if (arch == LLM::LLMArch::QWEN2_5_VL || arch == LLM::LLMArch::QWEN3_VL || arch == LLM::LLMArch::QWEN3_5) {
+             for (const auto& entry : tensor_storage_map) {
+                 if (starts_with(entry.first, "text_encoders.llm.visual.")) {
+@@ -115,6 +123,13 @@ struct LLMEmbedder : public Conditioner {
+                                                "text_encoders.llm",
+                                                enable_vision,
+                                                weight_manager);
++        if (version == VERSION_QWEN_IMAGE_2_1 && ZenFusion::Config::present(tensor_storage_map)) {
++            zen_fusion       = std::make_shared<ZenFusion::Runner>(backend, tensor_storage_map, weight_manager);
++            const auto& cfg  = zen_fusion->model.cfg;
++            if (cfg.n_slices != 6 || cfg.in_dim != cfg.n_slices * llm->config.hidden_size || llm->config.num_layers != 24) {
++                throw std::runtime_error("Zen text fusion expects six 1024-wide slices of the 24-layer Qwen3.5-0.8B text encoder");
++            }
++        }
+         if (sd_version_is_minimax_h3(version)) {
+             const bool has_ph3_connector      = tensor_storage_map.count(std::string(PH3ImageTextConnectorRunner::prefix) + ".proj.weight") != 0;
+             const bool has_clipproj_connector = tensor_storage_map.count(std::string(ClipProjConnectorRunner::prefix) + ".mean_in") != 0;
+@@ -182,6 +197,9 @@ struct LLMEmbedder : public Conditioner {
+         if (clipproj_connector) {
+             clipproj_connector->get_param_tensors(tensors);
+         }
++        if (zen_fusion) {
++            zen_fusion->get_param_tensors(tensors);
++        }
+         if (byt5) {
+             byt5->get_param_tensors(tensors, "text_encoders.t5xxl.transformer");
+         }
+@@ -199,6 +217,9 @@ struct LLMEmbedder : public Conditioner {
+         if (clipproj_connector) {
+             clipproj_connector->set_max_graph_vram_bytes(max_vram_bytes);
+         }
++        if (zen_fusion) {
++            zen_fusion->set_max_graph_vram_bytes(max_vram_bytes);
++        }
+         if (byt5) {
+             byt5->set_max_graph_vram_bytes(max_vram_bytes);
+         }
+@@ -212,6 +233,9 @@ struct LLMEmbedder : public Conditioner {
+         if (clipproj_connector) {
+             clipproj_connector->set_runtime_backends(backends);
+         }
++        if (zen_fusion) {
++            zen_fusion->set_runtime_backends(backends);
++        }
+         if (byt5) {
+             byt5->set_runtime_backends(backends);
+         }
+@@ -250,6 +274,9 @@ struct LLMEmbedder : public Conditioner {
+         if (clipproj_connector) {
+             visit(*clipproj_connector);
+         }
++        if (zen_fusion) {
++            visit(*zen_fusion);
++        }
+         if (byt5) {
+             visit(*byt5);
+         }
+@@ -263,6 +290,9 @@ struct LLMEmbedder : public Conditioner {
+         if (clipproj_connector) {
+             clipproj_connector->set_scale_overrides(linear_scale, attn_scale);
+         }
++        if (zen_fusion) {
++            zen_fusion->set_scale_overrides(linear_scale, attn_scale);
++        }
+         if (byt5) {
+             byt5->set_scale_overrides(linear_scale, attn_scale);
+         }
+@@ -275,6 +305,9 @@ struct LLMEmbedder : public Conditioner {
+         if (clipproj_connector) {
+             clipproj_connector->set_weight_adapter(adapter);
+         }
++        if (zen_fusion) {
++            zen_fusion->set_weight_adapter(adapter);
++        }
+         if (llm) {
+             llm->set_weight_adapter(adapter);
+         }
+@@ -290,6 +323,9 @@ struct LLMEmbedder : public Conditioner {
+         if (clipproj_connector) {
+             clipproj_connector->runner_end();
+         }
++        if (zen_fusion) {
++            zen_fusion->runner_end();
++        }
+         if (llm) {
+             llm->runner_end();
+         }
+@@ -552,6 +588,11 @@ struct LLMEmbedder : public Conditioner {
+             if (hidden_states.empty()) {
+                 return {};
+             }
++        } else if (zen_fusion) {
++            hidden_states = zen_fusion->compute(n_threads, hidden_states);
++            if (hidden_states.empty()) {
++                return {};
++            }
+         }
+         hidden_states = sd::apply_token_weights(std::move(hidden_states), weights);
+         GGML_ASSERT(hidden_states.shape()[1] > prompt_template_encode_start_idx);
+@@ -932,6 +973,10 @@ struct LLMEmbedder : public Conditioner {
+             }
+             prompt_template_encode_start_idx = static_cast<int>(system_tokens.size());
+             out_layers                       = {static_cast<int>(llm->config.num_layers)};
++            if (zen_fusion) {
++                // Zen reads HF hidden_states[4, 8, ..., 24]; the last one is the final-norm output.
++                out_layers = {4, 8, 12, 16, 20, static_cast<int>(llm->config.num_layers) + 1};
++            }
+             prompt += "<|im_start|>user\n";
+             if (llm->enable_vision && conditioner_params.ref_images != nullptr) {
+                 for (size_t i = 0; i < conditioner_params.ref_images->size(); ++i) {
+diff --git a/src/model/te/zen_text_fusion.hpp b/src/model/te/zen_text_fusion.hpp
+new file mode 100644
+index 0000000..cbcf73c
+--- /dev/null
++++ b/src/model/te/zen_text_fusion.hpp
+@@ -0,0 +1,192 @@
++#ifndef __SD_MODEL_TE_ZEN_TEXT_FUSION_HPP__
++#define __SD_MODEL_TE_ZEN_TEXT_FUSION_HPP__
++
++#include "core/ggml_runner.h"
++#include "model/common/ggml_block.hpp"
++
++// Zen Image Edit text adapter (AiArtLab/zen-image-edit, `text_fusion`): maps hidden states of six
++// Qwen3.5-0.8B layers, concatenated per token (n_slices * 1024), to the 4096-wide features the stock
++// Qwen-Image 2.1 `txt_in` reads from Qwen3-VL-8B:
++//   y = MLP(PerLayerNorm(x)) + TokenAttention(x) + SliceAttention(x)
++// It runs on the whole sequence; the system prefix is cropped afterwards (the token branch indexes a
++// learned position table by absolute position).
++namespace ZenFusion {
++    constexpr const char* PREFIX = "text_encoders.connector";
++
++    struct Config {
++        int64_t in_dim    = 6144;
++        int64_t out_dim   = 4096;
++        int64_t hidden    = 6144;
++        int64_t n_slices  = 6;
++        int64_t attn_dim  = 1024;
++        int64_t max_len   = 2304;
++        int attn_blocks   = 2;
++        int mixer_blocks  = 2;
++        int heads         = 8;
++
++        static bool present(const String2TensorStorage& tensors) {
++            return tensors.count(std::string(PREFIX) + ".mlp.0.all.weight") != 0 &&
++                   tensors.count(std::string(PREFIX) + ".mixer.proj.weight") != 0;
++        }
++
++        explicit Config(const String2TensorStorage& tensors) {
++            auto shape = [&](const std::string& name) -> const TensorStorage& {
++                auto it = tensors.find(std::string(PREFIX) + "." + name);
++                if (it == tensors.end()) {
++                    throw std::runtime_error("Zen text fusion: missing tensor " + name);
++                }
++                return it->second;
++            };
++            in_dim   = shape("mlp.1.weight").ne[0];
++            hidden   = shape("mlp.1.weight").ne[1];
++            out_dim  = shape("mlp.5.weight").ne[1];
++            n_slices = shape("mixer.proj.weight").ne[0];
++            attn_dim = shape("attn.inp.weight").ne[1];
++            max_len  = shape("attn.pos").ne[1];
++            for (attn_blocks = 0; tensors.count(std::string(PREFIX) + ".attn.blocks." + std::to_string(attn_blocks) + ".n1.weight"); ++attn_blocks) {
++            }
++            for (mixer_blocks = 0; tensors.count(std::string(PREFIX) + ".mixer.blocks." + std::to_string(mixer_blocks) + ".n1.weight"); ++mixer_blocks) {
++            }
++            if (in_dim % n_slices != 0 || in_dim / n_slices != attn_dim) {
++                throw std::runtime_error("Zen text fusion: unexpected slice layout");
++            }
++        }
++    };
++
++    // nn.MultiheadAttention (fused in_proj, no mask) between pre-norm residual blocks, then an FFN.
++    struct AttnBlock : public GGMLBlock {
++        int64_t dim;
++        int heads;
++
++        void init_params(ggml_context* ctx, const String2TensorStorage& tensors = {}, std::string prefix = "") override {
++            auto wtype                    = get_type(prefix + "attn.in_proj_weight", tensors, GGML_TYPE_F32);
++            params["attn.in_proj_weight"] = ggml_new_tensor_2d(ctx, wtype, dim, dim * 3);
++            params["attn.in_proj_bias"]   = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, dim * 3);
++        }
++
++        AttnBlock(int64_t dim, int heads, int ffn_mult)
++            : dim(dim), heads(heads) {
++            blocks["n1"]            = std::make_shared<LayerNorm>(dim);
++            blocks["n2"]            = std::make_shared<LayerNorm>(dim);
++            blocks["attn.out_proj"] = std::make_shared<Linear>(dim, dim);
++            blocks["ffn.0"]         = std::make_shared<Linear>(dim, dim * ffn_mult);
++            blocks["ffn.2"]         = std::make_shared<Linear>(dim * ffn_mult, dim);
++        }
++
++        // x: [N, n_token, dim]
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
++            auto block = [&](const char* name) { return std::dynamic_pointer_cast<UnaryBlock>(blocks[name]); };
++            auto w     = params["attn.in_proj_weight"];
++            auto b     = params["attn.in_proj_bias"];
++            auto h     = block("n1")->forward(ctx, x);
++            auto proj  = [&](int64_t i) {
++                return ggml_ext_linear(ctx, h, ggml_ext_slice(ctx, w, 1, i * dim, (i + 1) * dim), ggml_ext_slice(ctx, b, 0, i * dim, (i + 1) * dim));
++            };
++            auto a = ggml_ext_attention_ext(ctx, proj(0), proj(1), proj(2), heads);
++            x      = ggml_add(ctx->ggml_ctx, x, block("attn.out_proj")->forward(ctx, a));
++            h      = block("ffn.0")->forward(ctx, block("n2")->forward(ctx, x));
++            h      = block("ffn.2")->forward(ctx, ggml_ext_gelu(ctx, h, true));
++            return ggml_add(ctx->ggml_ctx, x, h);
++        }
++    };
++
++    struct Fusion : public GGMLBlock {
++        Config cfg;
++
++        void init_params(ggml_context* ctx, const String2TensorStorage& = {}, std::string = "") override {
++            params["attn.pos"] = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, cfg.attn_dim, cfg.max_len, 1);
++        }
++
++        explicit Fusion(const Config& cfg)
++            : cfg(cfg) {
++            const int64_t d = cfg.in_dim / cfg.n_slices;
++            blocks["mlp.0.all"] = std::make_shared<LayerNorm>(cfg.in_dim);
++            blocks["mlp.1"]     = std::make_shared<Linear>(cfg.in_dim, cfg.hidden);
++            blocks["mlp.3"]     = std::make_shared<Linear>(cfg.hidden, cfg.hidden);
++            blocks["mlp.5"]     = std::make_shared<Linear>(cfg.hidden, cfg.out_dim);
++            blocks["attn.norm"] = std::make_shared<LayerNorm>(cfg.in_dim);
++            blocks["attn.inp"]  = std::make_shared<Linear>(cfg.in_dim, cfg.attn_dim);
++            blocks["attn.out"]  = std::make_shared<Linear>(cfg.attn_dim, cfg.out_dim);
++            for (int i = 0; i < cfg.attn_blocks; ++i) {
++                blocks["attn.blocks." + std::to_string(i)] = std::make_shared<AttnBlock>(cfg.attn_dim, cfg.heads, 4);
++            }
++            for (int i = 0; i < cfg.mixer_blocks; ++i) {
++                blocks["mixer.blocks." + std::to_string(i)] = std::make_shared<AttnBlock>(d, cfg.heads, 2);
++            }
++            blocks["mixer.proj"] = std::make_shared<Linear>(cfg.n_slices, 1, false, true);
++            blocks["mixer.out"]  = std::make_shared<Linear>(d, cfg.out_dim);
++        }
++
++        // x: [1, n_token, in_dim] -> [1, n_token, out_dim]
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
++            auto c       = ctx->ggml_ctx;
++            auto unary   = [&](const std::string& name) { return std::dynamic_pointer_cast<UnaryBlock>(blocks[name]); };
++            auto attn    = [&](const std::string& name) { return std::dynamic_pointer_cast<AttnBlock>(blocks[name]); };
++            const auto n = x->ne[1];
++            const auto d = cfg.in_dim / cfg.n_slices;
++            GGML_ASSERT(x->ne[0] == cfg.in_dim && x->ne[2] == 1);
++            x = ggml_cont(c, x);
++
++            // Each slice normalized alone (no affine), then the concatenation.
++            auto slices = ggml_norm(c, ggml_reshape_3d(c, x, d, cfg.n_slices, n), 1e-5f);  // [n, n_slices, d]
++
++            auto y = unary("mlp.0.all")->forward(ctx, ggml_reshape_2d(c, slices, cfg.in_dim, n));
++            y      = ggml_ext_gelu(ctx, unary("mlp.1")->forward(ctx, y), true);
++            y      = ggml_ext_gelu(ctx, unary("mlp.3")->forward(ctx, y), true);
++            y      = unary("mlp.5")->forward(ctx, y);
++
++            // Token branch: positions past the table carry no positional term.
++            auto h   = unary("attn.inp")->forward(ctx, unary("attn.norm")->forward(ctx, ggml_reshape_2d(c, x, cfg.in_dim, n)));
++            auto pos = params["attn.pos"];
++            auto m   = std::min<int64_t>(n, cfg.max_len);
++            pos      = ggml_view_2d(c, pos, cfg.attn_dim, m, pos->nb[1], 0);
++            if (m < n) {
++                pos = ggml_pad(c, pos, 0, static_cast<int>(n - m), 0, 0);
++            }
++            h = ggml_reshape_3d(c, ggml_add(c, h, pos), cfg.attn_dim, n, 1);
++            for (int i = 0; i < cfg.attn_blocks; ++i) {
++                h = attn("attn.blocks." + std::to_string(i))->forward(ctx, h);
++            }
++            y = ggml_add(c, y, ggml_reshape_2d(c, unary("attn.out")->forward(ctx, h), cfg.out_dim, n));
++
++            // Slice branch: every token attends over its n_slices layers, then Linear(n_slices -> 1).
++            h = slices;  // [n, n_slices, d], batch = tokens
++            for (int i = 0; i < cfg.mixer_blocks; ++i) {
++                h = attn("mixer.blocks." + std::to_string(i))->forward(ctx, h);
++            }
++            h = ggml_cont(c, ggml_permute(c, h, 1, 0, 2, 3));  // [n, d, n_slices]
++            h = ggml_reshape_2d(c, unary("mixer.proj")->forward(ctx, h), d, n);
++            y = ggml_add(c, y, unary("mixer.out")->forward(ctx, h));
++            return ggml_reshape_3d(c, y, cfg.out_dim, n, 1);
++        }
++    };
++
++    struct Runner : public GGMLRunner {
++        Fusion model;
++
++        Runner(ggml_backend_t backend, const String2TensorStorage& tensors, std::shared_ptr<RunnerWeightManager> weight_manager = nullptr)
++            : GGMLRunner(backend, weight_manager), model(Config(tensors)) {
++            model.init(params_ctx, tensors, PREFIX);
++        }
++
++        std::string get_desc() override {
++            return "zen_text_fusion";
++        }
++
++        void get_param_tensors(std::map<std::string, ggml_tensor*>& tensors) {
++            model.get_param_tensors(tensors, PREFIX);
++        }
++
++        sd::Tensor<float> compute(int n_threads, const sd::Tensor<float>& hidden_states) {
++            auto get_graph = [&]() {
++                auto gf         = ggml_new_graph(compute_ctx);
++                auto runner_ctx = get_context();
++                ggml_build_forward_expand(gf, model.forward(&runner_ctx, make_input(hidden_states)));
++                return gf;
++            };
++            return take_or_empty(GGMLRunner::compute(get_graph, n_threads, false));
++        }
++    };
++}  // namespace ZenFusion
++
++#endif  // __SD_MODEL_TE_ZEN_TEXT_FUSION_HPP__
+diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
+index c02f757..77baf41 100644
+--- a/src/name_conversion.cpp
++++ b/src/name_conversion.cpp
+@@ -1697,6 +1697,14 @@ static std::string convert_connector_name(std::string name, SDVersion version) {
+             return canonical + name;
+     }
+ 
++    if (version == VERSION_QWEN_IMAGE_2_1) {  // Zen Image Edit text_fusion, from its DiT or a file of its own
++        for (const auto* prefix : {"", "model.diffusion_model.", "diffusion_model.", "transformer.", "text_encoders.llm."}) {
++            const auto from = std::string(prefix) + "text_fusion.";
++            if (starts_with(name, from))
++                return canonical + name.substr(from.size());
++        }
++    }
++
+     const auto move_modules = [&](std::initializer_list<const char*> modules) {
+         for (const auto* prefix : {"", "model.diffusion_model.", "diffusion_model.", "transformer.", "unet.", "text_encoders.", "text_encoders.llm."}) {
+             for (const auto* module : modules) {

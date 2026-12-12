@@ -64,7 +64,9 @@ checkout "$sd" https://github.com/leejet/stable-diffusion.cpp "$sd_commit"
 checkout "$sd/ggml" https://github.com/leejet/ggml "$ggml_commit"
 git -C "$sd/ggml" apply "$engine/patches/ggml-wali.patch"
 git -C "$sd/ggml" apply "$engine/patches/ggml-webgpu-leaky-relu.patch"
+git -C "$sd/ggml" apply "$engine/patches/ggml-webgpu-big-tile.patch"
 git -C "$sd" apply "$engine/patches/sd-wali.patch"
+git -C "$sd" apply "$engine/patches/sd-zen.patch"
 SOURCE_DATE_EPOCH=$(git -C "$sd" log -1 --format=%ct)
 export SOURCE_DATE_EPOCH
 
@@ -152,8 +154,8 @@ cp /opt/wali/sysroot/share/licenses/webgpu-headers/LICENSE "$lic/webgpu-headers.
 h5box=$(git -C "$tc" rev-parse HEAD 2>/dev/null || echo unknown)
 {
   echo "h5box $h5box (libwebgpu) Apache-2.0 OR MIT"
-  echo "stable-diffusion.cpp $sd_commit MIT https://github.com/leejet/stable-diffusion.cpp (engine/patches/sd-wali.patch)"
-  echo "ggml $ggml_commit MIT https://github.com/leejet/ggml (engine/patches/ggml-wali.patch, ggml-webgpu-leaky-relu.patch)"
+  echo "stable-diffusion.cpp $sd_commit MIT https://github.com/leejet/stable-diffusion.cpp (engine/patches/sd-wali.patch, sd-zen.patch)"
+  echo "ggml $ggml_commit MIT https://github.com/leejet/ggml (engine/patches/ggml-wali.patch, ggml-webgpu-leaky-relu.patch, ggml-webgpu-big-tile.patch)"
   echo "dawn-headers $dawn_version $dawn_commit BSD-3-Clause https://github.com/google/dawn ($dawn_sha256)"
   echo "webgpu.h $(sha256sum "$header" | cut -d' ' -f1) (the image's sysroot)"
   echo "SOURCE_DATE_EPOCH $SOURCE_DATE_EPOCH"

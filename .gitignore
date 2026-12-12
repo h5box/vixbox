@@ -7,3 +7,4 @@ node_modules/
 .secret/
 __pycache__/
 /engine/src/
+/engine/bench/wgsl/
