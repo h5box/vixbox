@@ -1,0 +1,7 @@
+node_modules/
+.tmp/
+*.gguf
+*.safetensors
+/out/
+/models/cache/
+.secret/
