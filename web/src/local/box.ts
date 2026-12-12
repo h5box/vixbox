@@ -191,6 +191,7 @@ export class BoxEngine implements Engine {
       output_format: "png", embed_image_metadata: false,
     });
     let shown = "";
+    let seen: Steps | null = null;
     for (;;) {
       if (signal.aborted) {
         // 请求取消就回去：引擎到下一个检查点自己停，后面交的排在它后面
@@ -198,14 +199,14 @@ export class BoxEngine implements Engine {
         throw new Aborted();
       }
       const job = await this.call<SdJob>(`/sdcpp/v1/jobs/${id}`);
-      const p = job.progress;
-      const steps = p?.unit === "steps" && p.total ? { value: p.completed ?? 0, max: p.total } : {};
+      const read = readProgress(job, seen);
+      seen = read.seen;
       let preview: Blob | undefined;
       if (job.preview?.b64_json && `${job.preview.pass}/${job.preview.step}` !== shown) {
         shown = `${job.preview.pass}/${job.preview.step}`;
         preview = fromBase64(job.preview.b64_json);
       }
-      if (p) on({ stage: STAGES[p.stage] ?? p.stage, ...steps, preview });
+      if (read.stage) on({ stage: read.stage, ...read.steps, preview });
       if (job.status === "completed") {
         const b64 = job.result?.images?.[0]?.b64_json;
         if (!b64) throw new Error("引擎跑完了但没有出图");
@@ -255,10 +256,26 @@ async function half(blob: Blob): Promise<Blob> {
   return c.convertToBlob({ type: "image/png" });
 }
 
-interface SdJob {
+export interface SdJob {
   status: "queued" | "generating" | "completed" | "failed" | "cancelled";
   error: { message?: string } | null;
   progress?: { stage: string; completed: number | null; total: number | null; unit: string | null };
-  preview?: { pass: number; step: number; b64_json: string } | null;
+  preview?: { pass: number; step: number; total_steps?: number; b64_json: string } | null;
   result?: { images?: { b64_json: string }[] } | null;
+}
+
+type Steps = { value: number; max: number };
+
+/** sd-server 的进度换成卡片上的阶段和步数。`--params-backend disk` 下每步都从模型文件重载权重，轮询多半赶上
+ *  loading：见过采样步数（进度或每步的预览）之后的 loading 算采样，步数走满后的 loading 是在载入 VAE，算解码。
+ *  seen 是上一次读到的采样步数，返回新的 */
+export function readProgress(job: Pick<SdJob, "progress" | "preview">, seen: Steps | null) {
+  const p = job.progress;
+  let next = seen;
+  if (p?.stage === "sampling" && p.unit === "steps" && p.total) next = { value: p.completed ?? 0, max: p.total };
+  const pv = job.preview;
+  if (pv?.total_steps && pv.step > (next?.value ?? -1)) next = { value: pv.step, max: pv.total_steps };
+  let stage = p?.stage ?? null;
+  if (stage === "loading" && next) stage = next.value >= next.max ? "vae_decode" : "sampling";
+  return { stage: stage && (STAGES[stage] ?? stage), steps: stage === "sampling" ? next : null, seen: next };
 }
