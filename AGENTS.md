@@ -68,8 +68,6 @@ flowchart TB
 - 12-12 21:52 原生 VAE 解码 1024² 计算缓冲 4.6 GB：浏览器必须 `--vae-tiling`（或 TAE）。
 - 12-12 21:58 这台 Chrome 的 WebGPU maxBufferSize 2 GiB，ggml-webgpu 拿它当显存：补丁加 `GGML_WEBGPU_MEMORY_MIB`
   由页面给（4095，预算再减 512 预留）。wasm32 的 size_t 把显存记账封顶 4 GiB（4.2 GiB 的文件显示成 206 MiB）。
-- 12-12 23:40 浏览器灰图根因是 h5box 内核 ring 登记只增不减，补丁 `h5box-ring-close.patch` 已报 h5box 统筹会话；
-  合入后删补丁、重钉子模块。查法：逐段权重哈希对原生，再按张量追最后一次上传。
 - 12-12 23:45 WebGPU 不需要 F32 精度补丁（512² 加不加 PSNR 无差）；日后黑图 / NaN 先查 FF 下投影、to_out 的 f16 溢出。
 - 12-13 02:05 选型定 DiT AD-Q4_K + 编码器 IQ4_XS 去头（3882 MiB，进 4 GiB），双种子 LPIPS 见设计 3.1。
 - 12-13 02:41 浏览器里崩在调度器拷贝断言（`ggml_are_same_layout`）多半是 WebGPU 缺算子、图被切碎：先跑
