@@ -20,14 +20,16 @@ export interface WeightFile {
 
 const hf = (repo: string, rev: string, file: string) => `https://huggingface.co/${repo}/resolve/${rev}/${file}`;
 
-// 选型见 docs/2026-12/设计.md 第 3 节；文本编码器是去掉 output.weight 的重打包（models/strip_gguf.py），待传 HF
+// 选型见 docs/2026-12/设计.md 第 3.1 节；文本编码器是 unsloth IQ4_XS 去掉 output.weight 的重打包
+// （models/strip_gguf.py），待传 HF
 export const MANIFEST: WeightFile[] = [
   { key: "dit", use: "出图", label: "主模型（Turbo，Q4_K）", file: "Qwen-Image-2.1-Turbo-AD-Q4_K.gguf", size: 4201694944,
     sha256: "4bb73c53cbe284bbd6d69b9fdc59539c531f0389dd2aa567663d777f8130bc59",
     url: hf("AtomicChat/Qwen-Image-2.1-Turbo-GGUF", "cbcb9ff83b17e1eeef693479a8d34cea355a0ee4", "Qwen-Image-2.1-Turbo-AD-Q4_K.gguf"),
     license: "Qwen Research License（非商用）" },
-  { key: "te", use: "出图", label: "文本编码器（Qwen3-VL-8B，Q4_K_M）", file: "Qwen3VL-8B-Instruct-Q4_K_M-noout.gguf", size: 4517279776,
-    sha256: "9a7289937c7bdc930b8c8d278adeead61160887ed6d8ac689ed199fc5d4e052e", url: null, license: "Apache-2.0" },
+  { key: "te", use: "出图", label: "文本编码器（Qwen3-VL-8B，IQ4_XS）", file: "Qwen3-VL-8B-Instruct-IQ4_XS-noout.gguf",
+    size: 4070783776, sha256: "08ca62bfdb1487ef9b55f8f7647d490d0e6bf2ea752d06b103a3e0aa06ab571e", url: null,
+    license: "Apache-2.0" },
   { key: "vae", use: "出图", label: "VAE（texture-fix）", file: "texture_fix_vae_for_qwen_image_2.1_bf16.safetensors", size: 675509688,
     sha256: "36f56608b02077a50a08ea3dbcdb88351298ceba49948f41f9f87186378e6908",
     url: hf("madebyollin/texture-fix-vae-for-qwen-image-2.1", "9a10df811f183323e4e94d255c18add1924ce340",
