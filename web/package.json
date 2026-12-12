@@ -1,5 +1,5 @@
 {
-  "name": "imagine-web",
+  "name": "vixbox-web",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,13 +11,10 @@
   "dependencies": {
     "@lucide/vue": "^1.47.0",
     "@noble/hashes": "^2.5.0",
-    "@sparkjsdev/spark": "^2.3.1",
     "pinia": "^4.0.3",
-    "three": "^0.186.1",
     "vue": "^3.5.43"
   },
   "devDependencies": {
-    "@types/three": "^0.186.0",
     "@vitejs/plugin-vue": "^6.0.9",
     "@vue/tsconfig": "^0.9.1",
     "typescript": "~6.0.3",

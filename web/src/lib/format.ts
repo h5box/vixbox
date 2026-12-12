@@ -1,4 +1,4 @@
-import type { EditTask, Engine } from "../types";
+import type { EditTask } from "../types";
 
 export const EDIT_NAMES: Record<EditTask, string> = { inpaint: "局部重绘", outpaint: "扩图" };
 
@@ -9,19 +9,9 @@ export function fmtDuration(seconds: number): string {
   return `${m} 分 ${Math.round(seconds - m * 60)} 秒`;
 }
 
-export function gpuName(raw: string | null | undefined): string {
-  // Comfy 给的是 "cuda:0 NVIDIA GeForce RTX 5060 Ti : cudaMallocAsync"
-  return String(raw || "GPU")
-    .replace(/^cuda:\d+\s*/, "")
-    .replace(/\s*:\s*cuda\w*$/i, "")
-    .replace(/^NVIDIA GeForce /, "")
-    .trim() || "GPU";
-}
-
-export function engineGpu(e: Engine | null): string {
-  if (!e || !e.gpu) return "";
-  const vram = e.vram_total ? ` · ${(e.vram_total / 1024 ** 3).toFixed(0)}G` : "";
-  return gpuName(e.gpu) + vram;
+/** 字节数写成 GB / MB（下载面板、提示条） */
+export function fmtBytes(n: number): string {
+  return n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(0, Math.round(n / 1e6))} MB`;
 }
 
 export const HOVER = typeof window !== "undefined" ? window.matchMedia("(hover: hover)") : null;

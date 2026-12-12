@@ -1,34 +1,27 @@
 <script setup lang="ts">
-// 查看器：整屏看图 / 视频。一次打开的是一串（作品库里有成品的那些，或者托盘里的参考图）。
-// 图片画在铺满舞台的画布上（改自 tiles-kit，见 lib/tiles）：作品按块要服务端切好的瓦片、只要看得到的那几块，
-// 先垫作品流里的缩略图；参考图直接画整张。手机网不好时不用整张原图下完才能看。
-// 在拼的分块放大也能点开（逐块点亮）：底下垫原图的瓦片拉大的样子，拼好的块一块块换上去，跑完换成成品。
+// 查看器：整屏看图。一次打开的是一串（作品库里有成品的那些，或者托盘里的参考图）。
+// 图画在铺满舞台的画布上（lib/picture）：先垫作品流里的缩略图，原图解码好了换上；参考图直接画整张。
 // 默认按原图像素显示（浏览器的 100%），比屏幕大才等比缩到放得下，小图不往大拉。
 // 图没超出屏幕时（放大了、缩小了也一样），鼠标左键和手指都按整页拖：图跟着走，旁边一张从边上进来，
 // 松手滑过去或弹回，到头有阻力。方向键、两边的箭头也能换。Del 删掉当前这张（作品移到回收站，参考图是移出）。
-// 图片、视频都能缩放：滚轮（默认大小的 50%–800%，大图能放到原图像素的 4 倍）、双指、双击（默认大小 ↔ 250%，
+// 能缩放：滚轮（默认大小的 50%–800%，大图能放到原图像素的 4 倍）、双指、双击（默认大小 ↔ 250%，
 // 大图直接到原图像素）；放大到超出屏幕就拖着看、拖不出边，只是上下超出时左右拖还是换张。下滑或返回键关掉。
 // 画面是主角：轻控件（计数、缩放、关闭、箭头）鼠标一动才出、静止 2 秒淡掉；信息栏默认收着，
-// 鼠标在底部感应区停一下才出（路过不出），触屏上单击画面切换。视频用自己画的控件条；
-// 视频停在哪一帧，信息栏「参考当前帧」都能把它放进托盘第一排（视频模型是关键帧，要当参考图在托盘里拖过去）。
+// 鼠标在底部感应区停一下才出（路过不出），触屏上单击画面切换。
 import {
-  ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, ImageMinus, ImagePlus, RotateCcw,
+  ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, ImageMinus, RotateCcw,
   TextCursorInput, Trash2, X, ZoomIn, ZoomOut,
 } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useArm } from "../composables/arm";
 import { type Action, useJobActions } from "../composables/jobActions";
-import { canvas as newCanvas, toBlob } from "../lib/canvas";
 import { HOVER } from "../lib/format";
-import { TileCanvas } from "../lib/tiles/canvas";
-import { liveTiles, mediaTiles, tilesOf } from "../lib/tiles/source";
+import { PictureCanvas } from "../lib/picture";
 import { promptBox, useComposer } from "../stores/composer";
 import { useJobs } from "../stores/jobs";
 import { useRefs, useTray } from "../stores/refs";
 import { useTrash } from "../stores/trash";
 import { useUi, type ViewerItem } from "../stores/ui";
-import type { Blocks } from "../types";
-import VideoControls from "./VideoControls.vue";
 import ViewerDock from "./ViewerDock.vue";
 
 const ui = useUi();
@@ -40,7 +33,6 @@ const acts = useJobActions();
 const purgeArm = useArm();   // 回收站里彻底删除：点两下
 const root = ref<HTMLElement>();
 const stage = ref<HTMLElement>();
-const video = ref<HTMLVideoElement | null>(null);
 const canvas = ref<HTMLCanvasElement | null>(null);
 // 不在默认大小时顶上出一颗：按原图像素算的百分比（默认大小时是 0）、比默认小还是大、点了回到原大还是适应。
 // 拖着平移时每一帧都要算，用三个原始值，没变就不触发重绘
@@ -48,7 +40,7 @@ const zoomPct = ref(0);
 const zoomOut = ref(false);
 const native = ref(true);         // 默认大小就是原图像素（没被缩到适应屏幕）
 const dims = ref("");             // 成品尺寸，加载完才知道
-const missing = ref(-1);          // 画布这一帧还缺几块瓦片（-1：还没东西可画、瓦片源没到）
+const missing = ref(-1);          // -1：还没东西可画，1：先垫着缩略图，0：原图画上了
 // 信息栏：触屏打开时默认显示（单击收起），桌面默认收着（底部感应区）。
 // 轻控件：鼠标动过 2 秒内亮着，信息栏露着的时候也亮着；触屏上就跟着信息栏走
 const dock = ref(!HOVER?.matches);
@@ -58,7 +50,6 @@ const lit = computed(() => awake.value || dock.value);
 const state = computed(() => ui.viewer ?? { items: [], index: 0 });
 const item = computed(() => state.value.items[state.value.index]);
 const many = computed(() => state.value.items.length > 1);
-const isVideo = computed(() => item.value?.kind === "video");
 // 整页拖动时才把左右两张挂上来（平时不在 DOM 里，免得跟「画面里那一张」抢位置）
 const paging = ref(false);
 const sideItems = computed(() => {
@@ -83,9 +74,7 @@ const buttons = computed<Action[]>(() => {
   if (it.job) {
     const job = jobs.byId(it.job);
     if (!job) return [];
-    const list = acts.menu(job).filter((a) => a.act !== "cancel");
-    // 视频只给一颗（用户嫌按钮多）：当前帧放进托盘第一排
-    return it.kind === "video" ? [{ act: "frame", label: "参考当前帧", icon: ImagePlus, group: 0 }, ...list] : list;
+    return acts.menu(job).filter((a) => a.act !== "cancel");
   }
   if (it.ref === undefined) return [];
   const i = it.ref;
@@ -103,16 +92,15 @@ const buttons = computed<Action[]>(() => {
 
 // ── 画面与缩放 ──
 // Z 是要看的视图（手势、滚轮直接改它）：scale 按默认大小算（1 就是默认大小），x、y 是图中心离舞台中心多远。
-// 图片的缩放平移不靠 CSS 变换，算好交给画布整画；整页拖、下滑关还是 CSS 位移（画布连着画好的内容一起走）。
+// 缩放平移不靠 CSS 变换，算好交给画布整画；整页拖、下滑关还是 CSS 位移（画布连着画好的内容一起走）。
 // 滚轮、双击、点回默认这种一下跳过去的，画布上缓动 180ms 追过去（V 是正在画的那个视图）。
-// 视频的缩放平移就是 video 自己的 CSS 变换（合成时按解码出来的帧取样，放大不糊），缓动靠 CSS 过渡。
 const MIN = 0.5;   // 缩到一半看全貌：桌面停得住，触屏松手回弹到默认大小
 const EASE_MS = 180;
 const Z = { scale: 1, x: 0, y: 0, dragging: false };
 const V = { scale: 1, x: 0, y: 0 };
 const SWIPE = { x: 0, y: 0 };   // 整页拖时图跟着走的那一点位移，松手后切换或回弹
-const pic = { w: 0, h: 0, base: 1 };   // 这张图（视频）的原图像素；默认大小是原图的几倍（1，或缩到放得下）
-let tc: TileCanvas | null = null;
+const pic = { w: 0, h: 0, base: 1 };   // 这张图的原图像素；默认大小是原图的几倍（1，或缩到放得下）
+let tc: PictureCanvas | null = null;
 let opening = 0;   // 换了张：上一张还在路上的几何、占位图作废
 let tween = 0;
 
@@ -122,12 +110,12 @@ function maxScale(): number {
 }
 
 /** 整页拖、下滑关时跟着走的元素 */
-function media(): HTMLCanvasElement | HTMLVideoElement | null {
-  return isVideo.value ? video.value : canvas.value;
+function media(): HTMLCanvasElement | null {
+  return canvas.value;
 }
 
 function zoomable(): boolean {
-  return pic.w > 0;   // 视频要等 loadedmetadata 才知道尺寸
+  return pic.w > 0;
 }
 
 /** 每个原图像素现在占几个 CSS 像素 */
@@ -141,7 +129,7 @@ function baseFor(w: number, h: number): number {
   return box && box.width && box.height ? Math.min(1, box.width / w, box.height / h) : 1;
 }
 
-// 视频、翻页时左右两张（缩略图，按原图尺寸摆）：元素摆成默认大小
+// 翻页时左右两张（缩略图，按原图尺寸摆）：元素摆成默认大小
 function fitBox(node: HTMLElement, w: number, h: number) {
   if (!w || !h || !stage.value) return;
   const k = baseFor(w, h);
@@ -157,8 +145,6 @@ function fitPeer(node: HTMLImageElement) {
 
 function fit() {
   if (pic.w) pic.base = baseFor(pic.w, pic.h);
-  const v = video.value;
-  if (v && isVideo.value) fitBox(v, pic.w, pic.h);
   for (const el of stage.value?.querySelectorAll<HTMLImageElement>(".lb-peer") ?? []) fitPeer(el);
 }
 
@@ -220,15 +206,8 @@ function applyZoom(ease = false) {
   zoomPct.value = zoom && !fitted() ? Math.max(1, Math.round(shown() * 100)) : 0;
   zoomOut.value = Z.scale < 1;
   native.value = pic.base > 0.999;
-  if (zoom && !isVideo.value) follow(ease);
-  // 画布换张不重建，藏着的时候（在看视频）位移也跟着走，换回图片时不会从旁边滑回来
-  const shift = SWIPE.x || SWIPE.y ? `translate(${SWIPE.x}px, ${SWIPE.y}px)` : "";
-  if (canvas.value) canvas.value.style.transform = shift;
-  // 视频：先挪到位再以中心缩放（中心就是 Z.x、Z.y 那一点）
-  if (video.value) {
-    video.value.style.transform = fitted() && !Z.x && !Z.y ? shift
-      : `translate(${SWIPE.x + Z.x}px, ${SWIPE.y + Z.y}px) scale(${Z.scale})`;
-  }
+  if (zoom) follow(ease);
+  if (canvas.value) canvas.value.style.transform = SWIPE.x || SWIPE.y ? `translate(${SWIPE.x}px, ${SWIPE.y}px)` : "";
   if (node) {
     node.classList.toggle("zoomed", over.x || over.y);   // 超出屏幕才是拖着看（手形）
     node.classList.toggle("grabbing", Z.dragging);
@@ -294,15 +273,14 @@ async function bitmapOf(url: string): Promise<ImageBitmap> {
   return createImageBitmap(await res.blob());
 }
 
-/** 开一张图：先按记着的尺寸摆好、垫上缩略图（作品流里看过，缓存里有），瓦片几何到了再接上瓦片；
- *  参考图没有瓦片，直接画整张（它自己就是占位图） */
-async function openImage(it: ViewerItem) {
+/** 开一张图：先按记着的尺寸摆好、垫上缩略图（作品流里看过，缓存里有），原图解码好了换上；
+ *  参考图没有缩略图，直接画整张 */
+function openImage(it: ViewerItem) {
   const gen = ++opening;
   pic.w = it.w ?? 0;
   pic.h = it.h ?? 0;
   missing.value = -1;
-  const tiled = Boolean(it.tiles || it.live);
-  tc?.setImage(pic.w, pic.h, tiled);
+  tc?.setImage(pic.w, pic.h);
   const sized = () => {
     dims.value = `${pic.w} × ${pic.h}`;
     fit();
@@ -310,83 +288,20 @@ async function openImage(it: ViewerItem) {
     applyZoom();
   };
   if (pic.w) sized();
-  const still = it.thumb ?? it.url;
-  if (still) {
-    bitmapOf(still).then((bitmap) => {
-      if (gen !== opening) return bitmap.close();
-      if (!pic.w) {
-        pic.w = bitmap.width;
-        pic.h = bitmap.height;
-        tc?.setImage(pic.w, pic.h, tiled);
-        sized();
-      }
-      tc?.setPlaceholder(bitmap);
-    }).catch(() => {});
-  }
-  if (it.live) return openLive(it.live, gen, sized);
-  if (!it.tiles) return;
-  try {
-    const source = await mediaTiles(it.tiles);
-    if (gen !== opening) return;
-    pic.w = source.meta.width;
-    pic.h = source.meta.height;
-    tc?.setSource(source);
-    sized();
-  } catch (err) {
+  const load = (url: string, full: boolean) => bitmapOf(url).then((bitmap) => {
+    if (gen !== opening) return bitmap.close();
+    if (full && (bitmap.width !== pic.w || bitmap.height !== pic.h)) {
+      pic.w = bitmap.width;
+      pic.h = bitmap.height;
+      tc?.setImage(pic.w, pic.h);
+      sized();
+    }
+    tc?.setBitmap(bitmap, full);
+  });
+  if (it.thumb) load(it.thumb, false).catch(() => {});
+  load(it.url, true).catch((err) => {
     if (gen === opening) ui.toast(`这张图打不开：${(err as Error).message}`, "bad");
-  }
-}
-
-// ── 逐块点亮 ──
-// 在拼的分块放大：主层是服务端拼到哪儿的瓦片（还没拼的地方透明），下面垫原图的瓦片（按放大倍数拉大）。
-// 每拼好一块（事件流推来 blocks.done），画布重取它盖住的那些瓦片；跑完原地换成成品，失败、取消了就拿掉这张
-const liveJob = computed(() => (item.value?.live ? jobs.byId(item.value.live) ?? null : null));
-let litBlocks = 0;   // 画布上的瓦片已经算上了前几块
-
-async function openLive(id: string, gen: number, sized: () => void) {
-  const base = jobs.byId(id)?.blocks?.base;
-  try {
-    const [source, under] = await Promise.all([liveTiles(id), base ? mediaTiles(tilesOf(base)!) : null]);
-    if (gen !== opening) return;
-    litBlocks = jobs.byId(id)?.blocks?.done ?? 0;
-    if (under) tc?.setUnderlay(under, source.meta.width / under.meta.width);
-    tc?.setSource(source);
-    sized();
-  } catch (err) {
-    console.warn("分块放大打不开", err);   // 多半是刚好拼完了：下面换成成品
-  }
-}
-
-function blockRect(b: Blocks, i: number): [number, number, number, number] {
-  const n = b.cols.length;
-  return [b.cols[i % n], b.rows[Math.floor(i / n)], b.tile[0], b.tile[1]];
-}
-
-watch(() => liveJob.value?.blocks?.done, (done) => {
-  const b = liveJob.value?.blocks;
-  if (!b || done === undefined || done <= litBlocks) return;
-  const rects = Array.from({ length: done - litBlocks }, (_, k) => blockRect(b, litBlocks + k));
-  litBlocks = done;
-  tc?.refresh(rects);
-});
-
-watch(() => liveJob.value?.status, (status) => {
-  const job = liveJob.value;
-  if (!job || status === "queued" || status === "running") return;
-  if (status !== "done" || !job.media.length) return dropCurrent();
-  const { items, index } = state.value;
-  ui.viewer = { items: items.map((x, i) => (i === index ? acts.viewerItem(job) : x)), index };
-});
-
-function videoLoaded() {
-  const v = video.value;
-  if (!v) return;
-  pic.w = v.videoWidth;
-  pic.h = v.videoHeight;
-  dims.value = pic.w ? `${pic.w} × ${pic.h}` : "";
-  fit();
-  clampPan();
-  applyZoom();
+  });
 }
 
 watch(item, (it) => {
@@ -395,9 +310,7 @@ watch(item, (it) => {
   pic.w = 0;
   nextTick(() => {
     resetZoom();
-    if (it?.kind === "image") return openImage(it);
-    opening++;                    // 视频：上一张图还在路上的几何、占位图作废（不然尺寸会写成那张图的）
-    tc?.setImage(0, 0, false);    // 画布藏着，上一张的瓦片先放掉
+    if (it) openImage(it);
   });
   // 预读左右两张的缩略图，滑过去不用等
   const { items, index } = state.value;
@@ -427,26 +340,7 @@ function dropCurrent() {
   ui.viewer = { items, index: Math.min(state.value.index, items.length - 1) };
 }
 
-// 截下视频停着的当前帧（原尺寸 PNG），跟图片「当参考图」一样关掉查看器、放进托盘、焦点给描述框
-async function grabFrame() {
-  const v = video.value;
-  if (!v?.videoWidth) return;
-  v.pause();
-  const [c, ctx] = newCanvas({ w: v.videoWidth, h: v.videoHeight });
-  ctx.drawImage(v, 0, 0);
-  const stem = (item.value.url.split("/").pop() ?? "").replace(/\.\w+$/, "") || "frame";
-  const name = `${stem}_${v.currentTime.toFixed(2)}s.png`;
-  const target = tray.active[0] ?? useRefs();
-  close();
-  try {
-    target.addFrame(new File([await toBlob(c)], name, { type: "image/png" }));
-  } catch (err) {
-    ui.toast(`当前帧没截下来：${(err as Error).message}`, "bad");
-  }
-}
-
 function act(a: string) {
-  if (a === "frame") return grabFrame();
   const it = item.value;
   if (it.trash) {
     const job = trash.list.find((j) => j.id === it.job);
@@ -492,16 +386,8 @@ function act(a: string) {
   acts.run(a, job);
 }
 
-function togglePlay() {
-  const v = video.value;
-  if (!v) return;
-  if (v.paused) v.play().catch(() => {});
-  else v.pause();
-}
-
 // ── 显隐 ──
-// 桌面：鼠标一动轻控件就亮，静止 2 秒淡掉；在底部感应区（视频的控件条也在底下，区大一点；
-// 信息栏、控件条上面也算）停 120ms 才出信息栏，路过不出；离开 700ms 后收起，鼠标出窗口同样
+// 桌面：鼠标一动轻控件就亮，静止 2 秒淡掉；在底部感应区（信息栏上面也算）停 120ms 才出信息栏，路过不出；离开 700ms 后收起，鼠标出窗口同样
 const T = { idle: 0, show: 0, hide: 0 };
 
 function wake() {
@@ -525,9 +411,8 @@ function hideSoon() {
 function hover(e: PointerEvent) {
   if (e.pointerType !== "mouse" || G.pts.size) return;   // 触屏走单击；按着拖图的时候不算
   wake();
-  const zone = isVideo.value ? 200 : 160;
-  const over = e.target instanceof Element && e.target.closest(".lb-dock, .lb-ctrl");
-  if (e.clientY >= window.innerHeight - zone || over) showSoon();
+  const over = e.target instanceof Element && e.target.closest(".lb-dock");
+  if (e.clientY >= window.innerHeight - 160 || over) showSoon();
   else hideSoon();
 }
 
@@ -615,7 +500,6 @@ function tapped(e: PointerEvent) {
   if (e.pointerType === "mouse") {
     // 按坐标判断：按下时 stage 抓了指针，抬起的 target 总是 stage（以前拿 target 判断，点图也会关）
     if (!onMedia(e.clientX, e.clientY)) close();
-    else if (isVideo.value) togglePlay();
     return;
   }
   const now = Date.now();
@@ -833,14 +717,6 @@ function key(e: KeyboardEvent) {
   }
   if (e.key === "ArrowLeft") return step(-1);
   if (e.key === "ArrowRight") return step(1);
-  const v = video.value;
-  if (!v || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === " ") {
-    e.preventDefault();   // 焦点停在按钮上也是播放 / 暂停，不让空格去按那个按钮
-    if (!e.repeat) togglePlay();
-  } else if (e.key === "m" || e.key === "M") {
-    v.muted = !v.muted;
-  }
 }
 
 function resized() {   // 手机转屏
@@ -850,7 +726,7 @@ function resized() {   // 手机转屏
 }
 
 onMounted(() => {
-  tc = new TileCanvas(canvas.value!);
+  tc = new PictureCanvas(canvas.value!);
   tc.onDrawn = (n) => { missing.value = n; };
   draw();
   document.addEventListener("keydown", key);
@@ -871,16 +747,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="lightbox" :class="{ lit, dock, video: isVideo }" role="dialog" aria-modal="true" aria-label="预览"
+  <div ref="root" class="lightbox" :class="{ lit, dock }" role="dialog" aria-modal="true" aria-label="预览"
        tabindex="-1" @pointermove="hover" @pointerleave="$event.pointerType === 'mouse' && hideSoon()" @focusin="focused">
     <div ref="stage" class="lb-stage" @wheel="wheel" @pointerdown="down" @pointermove="move" @pointerup="end"
          @pointercancel="end" @dblclick="dbl">
-      <!-- 图片：一块铺满舞台的画布，一直在（换张不重建，缓存、尺寸都接着用）；视频的时候藏起来 -->
-      <canvas v-show="!isVideo" ref="canvas" class="lb-canvas" :data-missing="missing" :aria-label="item?.title"
+      <!-- 一块铺满舞台的画布，一直在（换张不重建） -->
+      <canvas ref="canvas" class="lb-canvas" :data-missing="missing" :aria-label="item?.title"
               role="img"></canvas>
-      <!-- 打开就自动播放、循环、有声（打开这一下是用户点的，浏览器允许）；控件自己画 -->
-      <video v-if="item && isVideo" ref="video" :key="item.url" :src="item.url" autoplay loop playsinline
-             @loadedmetadata="videoLoaded"></video>
       <!-- 翻页时左右两张：作品流里的缩略图（缓存里有），按原图尺寸摆 -->
       <template v-if="paging">
         <img v-for="peer in sideItems" :key="peer.place + peer.item.url" class="lb-peer" :data-place="peer.place"
@@ -912,7 +785,6 @@ onBeforeUnmount(() => {
     </template>
     <ViewerDock v-if="item" :item="item" :dims="dims" :buttons="buttons" @act="act" @focusin="dockFocused"
                 @focusout="dockBlurred" />
-    <VideoControls v-if="video" :video="video" />
     <i class="lb-handle"></i>
   </div>
 </template>

@@ -31,6 +31,9 @@ export function router(service: Service) {
     ["GET", /^\/api\/app$/, () => service.app()],
     ["GET", /^\/api\/engines$/, () => service.engines()],
     ["GET", /^\/api\/models$/, () => service.models()],
+    ["GET", /^\/api\/weights$/, () => service.weightList()],
+    ["POST", /^\/api\/weights\/fetch$/, (_m, _q, init) => service.fetchWeights(body(init).keys)],
+    ["POST", /^\/api\/weights\/cancel$/, () => service.cancelWeights()],
     ["POST", /^\/api\/uploads$/, (_m, _q, init) => service.saveUpload(file(init))],
     ["POST", /^\/api\/uploads\/from-media$/, (_m, _q, init) => {
       const b = body(init);

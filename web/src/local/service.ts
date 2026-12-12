@@ -10,6 +10,7 @@ import { EDIT_PIXELS, type Env, MAX_PROMPT_CHARS, type Upload } from "./params";
 import { MIME, probe, type Probed } from "./probe";
 import type { Raster } from "./raster";
 import { JobStore, type Stored, TERMINAL } from "./store";
+import type { WeightStore } from "./weights";
 
 export const UPLOAD_BYTES = 50 << 20;     // 上传、导入的单个文件上限
 export const TRASH_DAYS = 30;             // 回收站里放多久自动彻底删除
@@ -17,9 +18,7 @@ const REF_PIXELS = 2048 * 2048;           // 作品当参考图超过这么大�
 const ENGINE_ID = "local";
 const ENGINE_LABEL = "本机";
 
-export interface Weights {
-  ready(key: WeightKey): boolean;
-}
+export type Weights = Pick<WeightStore, "ready" | "files" | "view" | "fetch" | "cancel">;
 
 export interface Deps {
   store: JobStore;
@@ -30,7 +29,7 @@ export interface Deps {
   now?: () => number;                     // 秒
 }
 
-export type EventName = "job" | "deleted" | "trash" | "engines";
+export type EventName = "job" | "deleted" | "trash" | "engines" | "weights";
 type Listener = (event: EventName, data: unknown) => void;
 
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -54,6 +53,8 @@ export class Service {
   private readonly uploads = new Map<string, Upload>();
   private current: { id: string; abort: AbortController; done: Promise<void> } | null = null;
   private pumping: Promise<void> | null = null;
+  private weightsTimer: ReturnType<typeof setTimeout> | null = null;
+  private haveWeights = "";
 
   constructor(d: Deps) {
     this.store = d.store;
@@ -89,6 +90,35 @@ export class Service {
     this.kick();
   }
 
+  /** 权重在下、下好了：进度最多 5 帧一秒推给界面；下好的一变，引擎跟着变 */
+  weightsChanged(): void {
+    const have = Object.keys(this.weights.files()).sort().join();
+    if (have !== this.haveWeights) {
+      this.haveWeights = have;
+      this.engineChanged();
+    }
+    this.weightsTimer ??= setTimeout(() => {
+      this.weightsTimer = null;
+      this.emit("weights", this.weights.view());
+    }, 200);
+  }
+
+  weightList() {
+    return this.weights.view();
+  }
+
+  fetchWeights(keys: unknown): { ok: true } {
+    const known = new Set(this.weights.view().filter((w) => w.available).map((w) => w.key));
+    if (!Array.isArray(keys) || !keys.length || !keys.every((k) => known.has(k))) throw new RequestError("要下的模型文件不对");
+    this.weights.fetch(keys as WeightKey[]);
+    return { ok: true };
+  }
+
+  cancelWeights(): { ok: true } {
+    this.weights.cancel();
+    return { ok: true };
+  }
+
   // ---- 查询 ----
 
   app() {
@@ -99,8 +129,7 @@ export class Service {
   engines() {
     const s = this.engine.state();
     const queued = this.store.active().length;
-    return [{ id: ENGINE_ID, label: ENGINE_LABEL, remote: false, ok: s.ok, live: s.ok, queue_remaining: queued,
-      gpu: s.gpu, vram_total: null, vram_free: null, comfy: null }];
+    return [{ id: ENGINE_ID, label: ENGINE_LABEL, ok: s.ok, detail: s.detail, queue_remaining: queued, gpu: s.gpu }];
   }
 
   private env(uploads: Map<string, Upload>): Env {

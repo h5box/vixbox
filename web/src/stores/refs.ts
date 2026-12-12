@@ -18,7 +18,6 @@ import { load, save } from "../lib/storage";
 import type { Job, UploadInfo } from "../types";
 import { useApp } from "./app";
 import { useComposer } from "./composer";
-import { tilesOf } from "../lib/tiles/source";
 import { useUi, type ViewerItem } from "./ui";
 
 export interface RefItem {
@@ -232,7 +231,7 @@ function laneStore(lane: number) {
     }
 
     // 传好的记下来，刷新页面照原样放回（只记 id，图在服务端）
-    const saved = lane ? `imagine.refs.${lane}` : "imagine.refs";
+    const saved = lane ? `vixbox.refs.${lane}` : "vixbox.refs";
     for (const s of load<SavedRef[]>(saved, [])) {
       if (s && typeof s.id === "string" && UPLOAD_ID.test(s.id)) {
         Object.assign(add(`/uploads/${s.id}`, String(s.name || s.id), null, s.id), { w: Number(s.w) || 0, h: Number(s.h) || 0 });
@@ -278,7 +277,7 @@ function laneStore(lane: number) {
       return items.value.map((item, i) => ({
         ref: i, lane, url: item.url, kind: "image", title: item.name || what.value,
         bits: [label(i), `${what.value} ${i + 1} / ${items.value.length}`], w: item.w, h: item.h,
-        tiles: tilesOf(item.url), thumb: tilesOf(item.url) ? thumbUrl(item) : undefined,
+        thumb: item.url.startsWith("/media/") ? thumbUrl(item) : undefined,
       }));
     }
 

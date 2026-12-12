@@ -1,14 +1,13 @@
 <script setup lang="ts">
-// 输入区：五个区位置固定——A 素材（左上）、B 描述、C 控制行（模式 → 模型 → 比例 → 常用参数 → 高级）、D 发送（右下）。
-// 引擎在顶栏右上角，这里只给被动提示：远端时卡片描边带琥珀、发送键挂云朵。弹层都走 ui.pop（一次一个、压一格历史）
+// 输入区：五个区位置固定——A 素材（左上）、B 描述、C 控制行（模型 → 比例 → 常用参数 → 高级）、D 发送（右下）。
+// 模型没下好、引擎没起来时卡片顶上一条说清楚。弹层都走 ui.pop（一次一个、压一格历史）
 import {
-  ArrowUp, Brush, Clapperboard, Cloud, Cpu, Expand, ImageIcon, LoaderCircle, Power, RefreshCw, RotateCcw,
-  TriangleAlert, WifiOff, X,
+  ArrowUp, Brush, Cpu, Expand, HardDriveDownload, LoaderCircle, RotateCcw, TriangleAlert, X,
 } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { COARSE, EDIT_NAMES, HOVER } from "../lib/format";
+import { COARSE, EDIT_NAMES, fmtBytes, HOVER } from "../lib/format";
 import { isActive } from "../lib/params";
-import { MODES, useApp } from "../stores/app";
+import { useApp } from "../stores/app";
 import { useComposer } from "../stores/composer";
 import { useRefs, useTray } from "../stores/refs";
 import { useUi } from "../stores/ui";
@@ -37,7 +36,6 @@ let observer: ResizeObserver | null = null;
 
 const PHONE = window.matchMedia("(max-width: 640px)");
 const CALM = window.matchMedia("(prefers-reduced-motion: reduce)");
-const MODE_ICONS = { image: ImageIcon, video: Clapperboard };
 
 // ── 弹层 ──
 // 输入区自己的：模型、各颗常用胶囊、高级、参考图托盘（关键帧的时间也在里面改）。别的名字（顶栏的引擎下拉…）不归这里画
@@ -60,19 +58,19 @@ const kind = computed(() => {
   return popParams.value.some((p) => p.kind === "size") ? "size" : "param";
 });
 const popTitle = computed(() => {
-  if (kind.value === "model") return app.mode === "video" ? "视频模型" : "图片模型";
+  if (kind.value === "model") return "模型";
   if (kind.value === "advanced") return "高级";
   if (kind.value === "tray") return tray.active.map((l) => l.what).join(" · ") || "参考图";
   if (kind.value === "size") return "比例 · 清晰度";
   const p = popParams.value[0];
   return !p ? "" : p.key || (p.kind === "toggle" ? p.chip_on : p.label);
 });
-const where = computed(() => (app.engine?.remote ? { icon: Cloud, text: `在 ${app.engine.label} 上` } : { icon: Cpu, text: "在本机上" }));
+const where = computed(() => (app.engine?.gpu ? `在本机 ${app.engine.gpu} 上跑` : "在本机显卡上跑"));
 // 一排：写这排怎么用；两排：各排排头写自己的，这里说怎么换排（触屏上拖不了，换排在点开的大图底下）
 const traySub = computed(() => (tray.active.length > 1
   ? (COARSE?.matches ? "点开大图能换到另一排" : "两排之间拖一下就换用途") : refs.howTo));
 
-// 换了模型 / 模式 / 任务以后，开着的那个弹层可能已经没有了
+// 换了模型 / 任务以后，开着的那个弹层可能已经没有了
 watch(owned, (now, before) => {
   if (ui.pop && before.includes(ui.pop) && !now.includes(ui.pop)) ui.pop = null;
 });
@@ -147,36 +145,28 @@ function showTip(text: string | null, el?: HTMLElement) {
   tip.value = { text, x: a.left - host.getBoundingClientRect().left + a.width / 2 };
 }
 
-// ── 引擎不可用：卡片顶上一条，写清楚为什么发不出去、怎么办 ──
+// ── 发不出去：卡片顶上一条，写清楚为什么、怎么办（模型没下好给「下载模型」） ──
 const notice = computed(() => {
   const d = composer.data;
-  const e = app.engine;
   if (!d) return null;
-  const back = Boolean(e?.remote && app.engines.some((x) => x.id === "local"));
-  if (!d.ok) {
-    return e?.remote
-      ? { warm: false, icon: WifiOff, text: `${e.label} 连不上，拿不到模型表`, sub: "实例关了，或者地址换了", act: back ? "back" : "" }
-      : { warm: false, icon: Power, text: "本机引擎没启动", sub: "先跑 scripts\\start.ps1", act: "retry" };
+  const dl = app.downloading;
+  if (!app.weightsReady) {
+    const size = app.weights.filter((w) => w.use === "出图" && w.state !== "ready").reduce((n, w) => n + w.size - w.have, 0);
+    return dl
+      ? { warm: true, icon: HardDriveDownload, text: `模型下载中 ${dl.pct}%`, sub: "下完就能出图，关掉页面下回接着下", act: "weights" }
+      : { warm: true, icon: HardDriveDownload, text: "先下载模型", sub: `还要 ${fmtBytes(size)}，只下一次，存在这个浏览器里`, act: "weights" };
   }
-  if (!composer.model) {
-    const what = MODES.find((m) => m.id === app.mode)?.label ?? "";
-    return { warm: true, icon: TriangleAlert, text: `这台上没有能用的${what}模型`, sub: "", act: back ? "back" : "" };
-  }
+  if (!d.ok) return { warm: false, icon: TriangleAlert, text: "本机引擎没起来", sub: d.detail, act: "" };
+  if (!composer.model) return { warm: true, icon: TriangleAlert, text: "没有能用的模型", sub: "", act: "" };
   return null;
 });
 
-async function retry() {
-  await app.refreshEngines().catch(() => {});
-  await composer.loadModels();
-}
-
 // ── 描述 ──
-const PLACEHOLDERS = { image: "描述画面、构图、光线和风格", video: "描述镜头、动作、对白和音效" };
 const placeholder = computed(() => {
   if (composer.nagged) return "先写一句描述，再按回车";
   if (composer.task === "inpaint") return "写一句怎么改涂红的地方，比如：把拉花换成一片枫叶";
   if (composer.task === "outpaint") return "描述整张画面，扩出来的地方照着补";
-  return PLACEHOLDERS[app.mode];
+  return "描述画面、构图、光线和风格";
 });
 const count = computed(() => composer.prompt.length);
 const limit = computed(() => app.limits.prompt_chars);
@@ -252,15 +242,11 @@ function pickFiles() {
 
 // ── 发送 ──
 const idle = computed(() => composer.needsPrompt && !composer.prompt.trim());
-const remote = computed(() => Boolean(app.engine?.remote && composer.data?.ok));   // 连不上时是红条，不再提计费
-const what = computed(() => (composer.task !== "generate" ? `开始${composer.task === "inpaint" ? "重绘" : "扩图"}`
-  : app.mode === "video" ? "生成视频" : "生成图片"));
+const what = computed(() => (composer.task !== "generate" ? `开始${composer.task === "inpaint" ? "重绘" : "扩图"}` : "生成图片"));
 const sendTitle = computed(() => {
-  if (!composer.ready) return !composer.data ? "模型表还没拿到" : !composer.data.ok ? "引擎连不上，发不出去" : "这台上没有能用的模型";
+  if (!composer.ready) return notice.value?.text ?? "模型表还没拿到";
   // 触屏键盘上没有 Shift + 回车，别写
-  const keys = COARSE?.matches ? "" : "（Enter；Shift + Enter 换行）";
-  const fee = app.engine?.remote ? ` · 在 ${app.engine.label} 上跑，开机计费` : "";
-  return what.value + keys + fee;
+  return what.value + (COARSE?.matches ? "" : "（Enter；Shift + Enter 换行）");
 });
 
 onMounted(() => {
@@ -281,7 +267,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <form class="composer" :data-mode="app.mode" @submit.prevent="composer.submit()">
+  <form class="composer" @submit.prevent="composer.submit()">
     <div ref="inner" class="cmp">
       <!-- 手机上弹层是底部抽屉，背后压暗；点暗处关 -->
       <div v-if="kind" class="pop-veil" @click="ui.pop = null"></div>
@@ -291,7 +277,7 @@ onBeforeUnmount(() => {
         <!-- 桌面上比例弹层不要标题（两段自己有小标题），手机抽屉上要 -->
         <div class="pop-hd" :class="{ 'm-only': kind === 'size' }">
           <span class="pop-title">{{ popTitle }}<em v-if="kind === 'tray' && tray.active.length === 1">{{ refs.items.length }} / {{ refs.cap }}</em></span>
-          <span v-if="kind === 'model'" class="pop-sub"><component :is="where.icon" :size="12" />{{ where.text }}</span>
+          <span v-if="kind === 'model'" class="pop-sub"><Cpu :size="12" />{{ where }}</span>
           <span v-else-if="kind === 'tray'" class="pop-sub">{{ traySub }}</span>
           <button v-else-if="kind === 'advanced'" type="button" class="txt-btn" title="清掉这个模型记住的高级项（常用项、种子锁不动）"
                   @click="composer.resetAdvanced()"><RotateCcw :size="13" />恢复默认</button>
@@ -306,14 +292,13 @@ onBeforeUnmount(() => {
       <div v-if="tip && !kind" class="tip" :style="{ left: `${tip.x}px` }"><TriangleAlert :size="13" />{{ tip.text }}</div>
 
       <div ref="card" class="cmp-card"
-           :class="{ focus: focused, remote, nag: composer.nagged > 0 }">
+           :class="{ focus: focused, nag: composer.nagged > 0 }">
         <div v-if="notice" class="cmp-notice" :class="{ warm: notice.warm }">
           <component :is="notice.icon" :size="16" />
           <span>{{ notice.text }}<small v-if="notice.sub">{{ notice.sub }}</small></span>
-          <button v-if="notice.act === 'back'" type="button" class="btn" @click="composer.selectEngine('local')">
-            <Cpu :size="14" />切回本机
+          <button v-if="notice.act === 'weights'" type="button" class="btn" @click="ui.weights = true">
+            <HardDriveDownload :size="14" />{{ app.downloading ? "看进度" : "下载模型" }}
           </button>
-          <button v-else-if="notice.act === 'retry'" type="button" class="btn" @click="retry"><RefreshCw :size="14" />重新检测</button>
         </div>
         <div class="cmp-main">
           <RefSlot @pick="pick" @tray="trayClick" @hover="trayHover" />
@@ -327,21 +312,17 @@ onBeforeUnmount(() => {
                     @dragover="dragOver" @dragleave="dropTarget = false" @drop="drop"></textarea>
         </div>
         <div class="cmp-bar">
-          <!-- C1：改图时换成一颗带退出的紫色标签；切到视频也会退出改图 -->
-          <div v-if="composer.edit" class="edit-chip">
+          <!-- C1：改图时一颗带退出的紫色标签 -->
+          <template v-if="composer.edit">
+          <div class="edit-chip">
             <component :is="composer.edit.task === 'inpaint' ? Brush : Expand" :size="15" class="i" />
             <span>{{ EDIT_NAMES[composer.edit.task] }}</span>
             <button type="button" class="x" :title="`退出${EDIT_NAMES[composer.edit.task]}，回到生成`" @click="composer.exitEdit()">
               <X :size="14" :stroke-width="2" />
             </button>
           </div>
-          <div v-else class="seg seg-mode" role="tablist">
-            <button v-for="m in MODES" :key="m.id" type="button" role="tab" :class="{ on: app.mode === m.id }"
-                    :aria-selected="app.mode === m.id" @click="composer.setMode(m.id)">
-              <component :is="MODE_ICONS[m.id]" :size="16" /><span>{{ m.label }}</span>
-            </button>
-          </div>
           <span class="vsep"></span>
+          </template>
           <PillRow @open="openPop" @tip="showTip" />
           <div class="cmp-go">
             <span v-if="count >= limit * 0.9" class="cmp-count" :class="{ over: count > limit }">{{ count }}/{{ limit }}</span>
@@ -349,7 +330,6 @@ onBeforeUnmount(() => {
                     :title="sendTitle" :aria-label="what">
               <LoaderCircle v-if="composer.busy" class="spin" :size="20" />
               <ArrowUp v-else :size="20" :stroke-width="2.25" />
-              <span v-if="remote" class="send-fee"><Cloud :size="10" :stroke-width="2.8" /></span>
             </button>
           </div>
         </div>

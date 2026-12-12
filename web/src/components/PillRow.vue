@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 胶囊行：模型 → 常用参数（比例永远第一颗）→ 高级，顺序固定。放不下时横滑、两头渐隐，竖滚轮当横滑
-import { CircleSlash, Clapperboard, ImageIcon, Lock, SlidersHorizontal } from "@lucide/vue";
+import { CircleSlash, ImageIcon, Lock, SlidersHorizontal } from "@lucide/vue";
 import { computed, onBeforeUnmount, onMounted, onUpdated, reactive, ref } from "vue";
 import { thumbUrl } from "../lib/api";
 import { paramIcon } from "../lib/icons";
@@ -16,13 +16,12 @@ const box = ref<HTMLElement>();
 const fade = reactive({ l: false, r: false });
 let observer: ResizeObserver | null = null;
 
-const modeIcon = computed(() => (app.mode === "video" ? Clapperboard : ImageIcon));
 // 拿不到模型表（引擎连不上 / 没启动）时整颗变灰，其余胶囊收起；模型表里的「就绪」可能是上一份的，以连没连上为准
 const model = computed(() => {
   const d = composer.data;
   const m = composer.model;
   if (d?.ok && m) return { text: m.short || m.label, title: m.label, cover: m.stats.cover ?? null, off: false };
-  const text = !d ? "载入模型表…" : !d.ok ? (app.engine?.remote ? "拿不到模型表" : "引擎没启动") : "没有能用的模型";
+  const text = !d ? "载入模型表…" : !app.weightsReady ? "模型没下载" : !d.ok ? "引擎没起来" : "没有能用的模型";
   return { text, title: text, cover: null, off: true };
 });
 
@@ -75,8 +74,8 @@ onBeforeUnmount(() => observer?.disconnect());
       <template v-else>
         <!-- 最近一条成品的缩略图当封面（视频是第一帧）；手机上换成模式图标（图片 / 视频拨片并进了模型抽屉） -->
         <img v-if="model.cover" class="pill-thumb" :src="thumbUrl(model.cover)" alt="" />
-        <component :is="modeIcon" v-else :size="16" class="i pill-ic" />
-        <component :is="modeIcon" :size="16" class="i m-only" />
+        <ImageIcon v-else :size="16" class="i pill-ic" />
+        <ImageIcon :size="16" class="i m-only" />
       </template>
       <span class="v">{{ model.text }}</span>
     </button>

@@ -1,29 +1,25 @@
 <script setup lang="ts">
 import {
-  Brush, Clapperboard, Cloud, Ellipsis, Expand, FolderInput, Hourglass, ImageIcon, Play, Sparkles, TriangleAlert, X,
+  Brush, Ellipsis, Expand, FolderInput, Hourglass, ImageIcon, Sparkles, TriangleAlert, X,
 } from "@lucide/vue";
 import { type Component, computed, nextTick, ref } from "vue";
 import { type Action, useJobActions } from "../composables/jobActions";
 import { thumbUrl } from "../lib/api";
-import { EDIT_NAMES, fmtDuration, HOVER } from "../lib/format";
+import { EDIT_NAMES, fmtDuration } from "../lib/format";
 import { paramIcon } from "../lib/icons";
-import { isActive, keyframesText, spreadTimes } from "../lib/params";
-import { useApp } from "../stores/app";
 import { useComposer } from "../stores/composer";
 import { useJobs } from "../stores/jobs";
 import { useUi } from "../stores/ui";
-import type { ImagesParam, Job, TimesParam } from "../types";
+import type { ImagesParam, Job } from "../types";
 
 const props = defineProps<{ job: Job }>();
 const ui = useUi();
-const app = useApp();
 const jobs = useJobs();
 const composer = useComposer();
 const actions = useJobActions();
 const more = ref<HTMLElement>();
 const menu = ref<HTMLElement>();
 const expanded = ref(false);
-const previewing = ref(false);   // 桌面上悬停在视频卡片上：这时才建播放器
 
 const STATUS: Record<string, string> = { done: "完成", error: "失败", canceled: "已取消", lost: "已丢失" };
 const QUICK = new Set(["edit", "reuse", "download"]);   // 悬停直接给的三个，完整的在「⋯」里
@@ -43,39 +39,23 @@ const prompt = computed(() => {
   const parent = j.parent ? jobs.byId(j.parent) : null;
   return j.prompt || parent?.prompt || j.name || parent?.name || j.model_label;
 });
-// 引擎表里找不到的，只可能是后来从 engines.json 拿掉的远端
-const remote = computed(() => app.engines.find((e) => e.id === props.job.engine)?.remote ?? true);
-// 远端名单独挂标签，服务端 summary 开头那一截就不再重复
 const summary = computed(() => props.job.summary.split(" · ").filter((b) => b && b !== props.job.engine_label).join(" · "));
 const meta = computed(() => (props.job.kind === "post" || props.job.kind === "import") && pixels.value ? pixels.value
   : [model.value?.short || props.job.model_label, summary.value].filter(Boolean).join(" · "));
 
-// 用了哪些图就写上：「首帧」「3 张关键帧」「首帧 · 2 张参考图」（按 schema 找参数，不认参数 id）
-const refs = computed(() => {
-  const params = model.value?.params ?? [];
-  const values = props.job.values;
-  return params.filter((q): q is ImagesParam => q.kind === "images").flatMap((p) => {
-    const ids = values[p.id];
-    if (!Array.isArray(ids) || !ids.length) return [];
-    // 关键帧按时间写，跟服务端 summary 一套；早先没存时间的作品就是均匀排的
-    const t = params.find((q): q is TimesParam => q.kind === "times" && q.images === p.id && isActive(q, values, "generate"));
-    if (t) {
-      const total = Number(values[t.duration]) || 0;
-      const times = values[t.id];
-      return [keyframesText(Array.isArray(times) ? times.map(Number) : spreadTimes(ids.map(() => null), total), total)];
-    }
-    return [ids.length > 1 ? `${ids.length} 张${p.slots.label}` : p.slots.label];
-  }).join(" · ");
-});
+// 用了几张参考图就写上：「参考图」「3 张参考图」（按 schema 找参数，不认参数 id）
+const refs = computed(() => (model.value?.params ?? []).filter((q): q is ImagesParam => q.kind === "images").flatMap((p) => {
+  const ids = props.job.values[p.id];
+  if (!Array.isArray(ids) || !ids.length) return [];
+  return [ids.length > 1 ? `${ids.length} 张${p.slots.label}` : p.slots.label];
+}).join(" · "));
 
-// 左上角的类型标签：视频时长、局部重绘、扩图、导入、放大 ×2、远端跑的写远端名；在跑 / 排队的先写是图片还是视频
+// 左上角的类型标签：局部重绘、扩图、导入、放大 ×2；在跑 / 排队的先写用没用参考图
 const tags = computed<Tag[]>(() => {
   const j = props.job;
   const list: Tag[] = [];
-  if (media.value?.kind === "video") list.push({ icon: Play, text: clock.value });
-  else if (!media.value && j.kind !== "post" && j.task === "generate") {
-    const base = j.kind === "video" ? "视频" : "图片";
-    list.push({ icon: j.kind === "video" ? Clapperboard : ImageIcon, text: refs.value ? `${base} · ${refs.value}` : base });
+  if (!media.value && j.kind !== "post" && j.task === "generate") {
+    list.push({ icon: ImageIcon, text: refs.value ? `图片 · ${refs.value}` : "图片" });
   }
   if (j.task !== "generate") list.push({ icon: j.task === "inpaint" ? Brush : Expand, text: EDIT_NAMES[j.task] });
   if (j.kind === "import") list.push({ icon: FolderInput, text: "导入" });
@@ -83,25 +63,15 @@ const tags = computed<Tag[]>(() => {
     const icon = paramIcon(model.value?.params.find((p) => p.icon)?.icon) ?? Sparkles;
     list.push({ icon, text: `${model.value?.short || j.model_label} ${summary.value}`.trim() });
   }
-  if (remote.value) list.push({ icon: Cloud, text: j.engine_label });
   return list;
-});
-
-// 视频时长：服务端取回成品时记的（平时不建播放器，读不到元数据）；早先的作品没记就只画图标
-const clock = computed(() => {
-  const t = Math.round(media.value?.duration ?? 0);
-  return Number.isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` : "";
 });
 
 // ── 在跑 / 排队 / 失败 ──
 // 引擎发来的采样预览（每步一张，生成才有）：有就铺满卡片，一步步变清楚；带上第几张，换了才重新取
 const preview = computed(() => (props.job.status === "running" && props.job.preview
   ? `/api/jobs/${props.job.id}/preview?n=${props.job.preview}` : null));
-// 还没有预览时的垫底图：首帧、第一张参考图，改图是原图（按参数类型找，不认 id）；
-// 分块放大的原图可能有 16384²，垫原作品的缩略图
+// 还没有预览时的垫底图：第一张参考图，改图是原图（按参数类型找，不认 id）
 const cover = computed(() => {
-  const b = props.job.blocks;
-  if (b) return b.base ? thumbUrl({ url: b.base }) : null;
   const v = props.job.values;
   for (const p of model.value?.params ?? []) {
     const id = p.kind === "images" ? (v[p.id] as string[] | undefined)?.[0] : p.kind === "picture" ? v[p.id] : null;
@@ -109,11 +79,10 @@ const cover = computed(() => {
   }
   return null;
 });
-// 分块放大的阶段服务端写好了「第 12 / 64 块」，进度只给进度环用
 const stage = computed(() => {
   const p = props.job.progress;
   const name = props.job.stage || "生成中";
-  return p && p.max && !props.job.blocks ? `${name} ${p.value} / ${p.max}` : name;
+  return p && p.max ? `${name} ${p.value} / ${p.max}` : name;
 });
 // 进度环还差多少；没有进度（加载模型、取回成品）就是 null，转圈
 const gap = computed(() => {
@@ -147,16 +116,6 @@ const items = computed(() => actions.menu(props.job));
 const quick = computed(() => items.value.filter((a) => QUICK.has(a.act)));
 const menuOpen = computed(() => ui.menu === props.job.id);
 
-// 桌面上鼠标停在视频卡片上才建播放器静音循环预览，移开就拆掉（作品多了也不会开出一堆播放器）；
-// 触屏没有悬停，点开再看
-function enter() {
-  if (media.value?.kind === "video" && HOVER?.matches) previewing.value = true;
-}
-
-function leave() {
-  previewing.value = false;
-}
-
 function toggleMenu() {
   const opening = !menuOpen.value;
   ui.pop = null;   // 同一时间只开一个弹出的东西
@@ -180,13 +139,9 @@ function place() {
 
 <template>
   <article class="card" :class="[`is-${state}`, { 'menu-open': menuOpen }]">
-    <div v-if="media" class="card-media has-media" :class="{ previewing }" @click="actions.open(job)"
-         @mouseenter="enter" @mouseleave="leave">
-      <!-- 卡片只放缩略图（视频是第一帧）；悬停的视频盖一层播放器，不给控件（点击交给格子开预览器） -->
+    <div v-if="media" class="card-media has-media" @click="actions.open(job)">
+      <!-- 卡片只放缩略图，点开查看器看原图 -->
       <img class="card-img" :src="thumbUrl(media)" :alt="prompt" loading="lazy" draggable="false" />
-      <video v-if="previewing" class="card-img" :src="media.url" autoplay muted loop playsinline></video>
-      <!-- 平时只有画面；唯一常驻的是视频角标（封面是静帧，得知道它是视频） -->
-      <span v-if="media.kind === 'video'" class="tag card-badge"><Play :size="11" :stroke-width="2.4" class="i" />{{ clock }}</span>
       <div class="card-ov">
         <div class="card-tags">
           <span v-for="(t, i) in tags" :key="i" class="tag"><component :is="t.icon" :size="12" :stroke-width="2" class="i" /><span v-if="t.text">{{ t.text }}</span></span>
@@ -207,8 +162,7 @@ function place() {
       </div>
     </div>
 
-    <div v-else class="card-media" :class="{ 'can-open': job.blocks && state !== 'failed' }"
-         @click="job.blocks && actions.open(job)">
+    <div v-else class="card-media">
       <!-- 失败 / 已取消 / 已丢失：不转圈；报错最多三行，点一下看全文（手机上看不到悬停提示） -->
       <div v-if="state === 'failed'" class="fail-c" :class="{ expanded }" @click="expanded = !expanded">
         <TriangleAlert :size="20" :stroke-width="2" class="i" />

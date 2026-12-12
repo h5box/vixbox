@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Logo 方案 B「出框」：圆角画框右上角断开，一颗紫色四角星从缺口跳出来；字标「Imagine」i 的点换成同一颗星。
+// Logo「出框」（沿用 imagine 的图形）：圆角画框右上角断开，一颗紫色四角星从缺口跳出来；字标「vixbox」i 的点换成同一颗星。
 // 路径照设计稿的生成代码（work/logo.js）现算，不依赖字体：Windows、手机上长得一样。
 // 默认是组合（图形 + 字标，size = 字标盒高）；mark 只要图形（size = 图形边长）。
 import { computed, useId } from "vue";
@@ -21,35 +21,28 @@ const FRAME = `M${f(X0 + S0 * 0.48)} ${Y0}H${X0 + RR}A${RR} ${RR} 0 0 0 ${X0} ${
   `A${RR} ${RR} 0 0 0 ${X0 + RR} ${Y0 + S0}H${X0 + S0 - RR}A${RR} ${RR} 0 0 0 ${X0 + S0} ${Y0 + S0 - RR}V${f(Y0 + S0 * 0.52)}`;
 const SPARK = star(47.5, 16.5, 14, 14 * 0.15);
 
-/** 字标：单线几何字，x 高 50、大写 72、基线 76（字面单位）；S 是笔画粗细，小尺寸用粗一点才不发虚 */
+/** 字标「vixbox」：单线几何字，x 高 50、升部 72、基线 76（字面单位）；S 是笔画粗细，小尺寸用粗一点才不发虚 */
 function wordmark(S: number) {
-  const B = 76, X = 26, CAP = 4, G = 12.5, r = 14.5;
+  const B = 76, X = 26, CAP = 4, G = 12.5;
   const top = X + S / 2, bot = B - S / 2;
   const R = (B - X + 3 - S) / 2, cy = (X + B) / 2;
+  const W = 2 * R;                                                                     // v、x 跟 o 一样宽
   const ring = (cx: number) => `M${f(cx - R)} ${cy}a${f(R)} ${f(R)} 0 1 0 ${f(2 * R)} 0a${f(R)} ${f(R)} 0 1 0 ${f(-2 * R)} 0`;
-  const arch = (s0: number) => `M${f(s0)} ${f(top + r)}A${r} ${r} 0 0 1 ${f(s0 + 2 * r)} ${f(top + r)}V${f(bot)}`;
-  const d: string[] = [`M${f(S / 2)} ${f(CAP + S / 2)}V${f(bot)}`];                  // I
-  let x = S + G;
-  let s0 = x + S / 2;                                                                  // m
-  d.push(`M${f(s0)} ${f(top)}V${f(bot)}${arch(s0)}${arch(s0 + 2 * r)}`);
-  x += 4 * r + S + G;
-  let cx = x + S / 2 + R;                                                              // a
-  d.push(`${ring(cx)}M${f(cx + R)} ${f(top)}V${f(bot)}`);
-  x += 2 * R + S + G;
-  cx = x + S / 2 + R;                                                                  // g：降部是一段圆弧
-  const sx = cx + R, y1 = B + 3, rh = R * 0.86, a = (150 * Math.PI) / 180;
-  d.push(`${ring(cx)}M${f(sx)} ${f(top)}V${y1}A${f(rh)} ${f(rh)} 0 0 1 ${f(sx - rh + rh * Math.cos(a))} ${f(y1 + rh * Math.sin(a))}`);
-  x += 2 * R + S + G;
+  const vee = (l: number) => `M${f(l)} ${f(top)}L${f(l + W / 2)} ${f(bot)}L${f(l + W)} ${f(top)}`;
+  const cross = (l: number) => `M${f(l)} ${f(top)}L${f(l + W)} ${f(bot)}M${f(l + W)} ${f(top)}L${f(l)} ${f(bot)}`;
+  const d: string[] = [vee(S / 2)];                                                    // v
+  let x = W + S + G;
   const dotX = x + S / 2;                                                              // i（点是星，另画）
   d.push(`M${f(dotX)} ${f(top)}V${f(bot)}`);
   x += S + G;
-  s0 = x + S / 2;                                                                      // n
-  d.push(`M${f(s0)} ${f(top)}V${f(bot)}${arch(s0)}`);
-  x += 2 * r + S + G;
-  cx = x + S / 2 + R;                                                                  // e
-  const e = (42 * Math.PI) / 180;
-  d.push(`M${f(cx - R)} ${cy}H${f(cx + R)}A${f(R)} ${f(R)} 0 1 0 ${f(cx + R * Math.cos(e))} ${f(cy + R * Math.sin(e))}`);
-  x += 2 * R + S;
+  d.push(cross(x + S / 2));                                                            // x
+  x += W + S + G;
+  d.push(`M${f(x + S / 2)} ${f(CAP + S / 2)}V${f(bot)}${ring(x + S / 2 + R)}`);         // b
+  x += 2 * R + S + G;
+  d.push(ring(x + S / 2 + R));                                                         // o
+  x += 2 * R + S + G;
+  d.push(cross(x + S / 2));                                                            // x
+  x += W + S;
   return { S, d: d.join(""), w: f(x), dot: star(dotX, CAP + S * 0.55, S * 1.2, S * 0.19) };
 }
 
@@ -59,7 +52,7 @@ const px = computed(() => (props.mark ? props.size : Math.round(props.size * 1.1
 </script>
 
 <template>
-  <span class="lockup" role="img" aria-label="Imagine" :style="{ gap: `${Math.round(size * 0.34)}px` }">
+  <span class="lockup" role="img" aria-label="vixbox" :style="{ gap: `${Math.round(size * 0.34)}px` }">
     <svg class="mark" :width="px" :height="px" viewBox="0 0 64 64" aria-hidden="true">
       <defs>
         <linearGradient :id="gid" x1="0" y1="0" x2="1" y2="1">

@@ -34,7 +34,7 @@ async function open(): Promise<Local> {
     log: (line) => console.debug(`[sd] ${line}`),
   });
   service = new Service({ store, files, raster: canvasRaster, engine, weights });
-  weights.onChange(() => service?.engineChanged());
+  weights.onChange(() => service?.weightsChanged());
   await service.start();
   return { fetch: router(service), on: (l) => service!.on(l) };
 }

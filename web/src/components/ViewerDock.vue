@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 查看器的信息栏：提示词两行（点一下展开全文，再点收起）、带图标的参数行、操作按钮（图标 + 字，
 // 跟卡片「⋯」同一套、同一个顺序，删除靠右）。什么时候露出来由 MediaViewer 管。
-import { Clapperboard, Cloud, Dice5, ImageIcon, Timer } from "@lucide/vue";
+import { Dice5, ImageIcon, Timer } from "@lucide/vue";
 import { type Component, computed, ref, watch } from "vue";
 import type { Action } from "../composables/jobActions";
 import { fmtDuration } from "../lib/format";
@@ -21,9 +21,8 @@ const bits = computed(() => {
   const job = it.job ? jobs.byId(it.job) : null;
   const list: { icon: Component | null; text: string }[] = [];
   if (job) {
-    list.push({ icon: it.kind === "video" ? Clapperboard : ImageIcon, text: job.model_label });
-    // 远端跑的：服务端的 summary 以引擎名打头（「AutoDL 4080 · 1:1」），前面挂朵云
-    if (job.summary) list.push({ icon: job.engine === "local" ? null : Cloud, text: job.summary });
+    list.push({ icon: ImageIcon, text: job.model_label });
+    if (job.summary) list.push({ icon: null, text: job.summary });
   } else {
     for (const b of it.bits) if (b) list.push({ icon: null, text: b });
   }

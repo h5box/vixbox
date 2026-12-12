@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import ComposerBar from "./components/ComposerBar.vue";
 import DropVeil from "./components/DropVeil.vue";
 import GalleryGrid from "./components/GalleryGrid.vue";
@@ -10,6 +10,7 @@ import ToastList from "./components/ToastList.vue";
 import TopBar from "./components/TopBar.vue";
 import MediaViewer from "./components/MediaViewer.vue";
 import TrashView from "./components/TrashView.vue";
+import WeightsSheet from "./components/WeightsSheet.vue";
 import { connectEvents } from "./lib/events";
 import { useApp } from "./stores/app";
 import { useComposer } from "./stores/composer";
@@ -17,9 +18,6 @@ import { useJobs } from "./stores/jobs";
 import { useTray } from "./stores/refs";
 import { useTrash } from "./stores/trash";
 import { useUi } from "./stores/ui";
-
-// three.js、Spark 有好几 MB：点开 3D 查看才下
-const Model3dViewer = defineAsyncComponent(() => import("./components/Model3dViewer.vue"));
 
 const app = useApp();
 const ui = useUi();
@@ -47,11 +45,14 @@ onMounted(async () => {
     deleted: jobs.dropped,
     trash: trash.changed,
     engines(list) {
-      const before = app.engine?.ok;
       app.setEngines(list);
-      if (app.engine?.ok !== before) composer.loadModels();   // 模型下好、引擎起来 / 挂了：模型表、就绪状态跟着变
+      composer.loadModels();   // 模型下好、引擎起来 / 挂了：模型表、就绪状态跟着变
+    },
+    weights(list) {
+      app.weights = list;
     },
   });
+  if (!app.weightsReady && !app.downloading) ui.weights = true;   // 头一回打开：先下模型
 });
 
 // 弹层或卡片菜单开着时点作品区：只把它收起来，这一下不再顺带点中底下的卡片
@@ -59,7 +60,7 @@ onMounted(async () => {
 // [data-pop] 是弹层的开关和弹层本身（顶栏的引擎胶囊和下拉也是）
 document.addEventListener("click", (e) => {
   if (!ui.pop && !ui.menu) return;
-  if (ui.viewer || ui.editor || ui.sheet || ui.model3d) return;
+  if (ui.viewer || ui.editor || ui.sheet || ui.weights) return;
   if (inside(e, ".composer, .card-menu, [data-more], [data-pop], .toasts")) return;
   e.stopPropagation();
   e.preventDefault();
@@ -74,13 +75,13 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || ui.viewer || ui.editor || ui.sheet || ui.model3d) return;   // 那几个自己管 Esc
+  if (e.key !== "Escape" || ui.viewer || ui.editor || ui.sheet || ui.weights) return;   // 那几个自己管 Esc
   if (ui.menu) ui.menu = null;
   else if (ui.pop) ui.pop = null;
   else ui.trash = false;
 });
 
-// 粘贴的图放进托盘：第一排还放得下就第一排（视频的关键帧），不然下一排
+// 粘贴的图放进托盘：第一排还放得下就第一排，不然下一排
 document.addEventListener("paste", (e) => {
   if (!tray.active.length || ui.editor || ui.sheet) return;
   const files = [...(e.clipboardData?.items ?? [])]
@@ -112,7 +113,7 @@ window.addEventListener("resize", () => {
     <MaskEditor v-if="ui.editor?.mode === 'mask'" :job="ui.editor.job" />
     <OutpaintEditor v-if="ui.editor?.mode === 'outpaint'" :job="ui.editor.job" />
     <PostSheet v-if="ui.sheet" :model="ui.sheet.model" :job="ui.sheet.job" />
-    <Model3dViewer v-if="ui.model3d" :job="ui.model3d" />
+    <WeightsSheet v-if="ui.weights" />
     <DropVeil />
     <ToastList />
   </template>

@@ -37,54 +37,25 @@
 }
 @media (hover: hover) { .top-trash:hover { background: var(--fill); color: var(--t1); } }
 
-/* 引擎：本机中性；远端开机就计费，整颗琥珀色；出了问题整颗红色 */
+/* 本机：中性；模型没下好（在下）整颗琥珀色；引擎出了问题整颗红色。点开都是模型文件面板 */
 .eng {
-  height: 32px; padding: 0 9px 0 11px; border-radius: 999px;
+  height: 32px; padding: 0 11px; border-radius: 999px;
   display: inline-flex; align-items: center; gap: 7px;
   background: var(--fill); border: 1px solid var(--line-2);
-  color: var(--t1); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  color: var(--t1); font-size: 12.5px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums;
   transition: background var(--d-1), border-color var(--d-1);
 }
-.eng .chev { color: var(--t3); }
 .eng-dot {
   width: 7px; height: 7px; border-radius: 50%; flex: none;
   background: var(--ok); box-shadow: 0 0 0 3px rgba(62, 207, 142, .16);
 }
-.eng-dot.bad { background: var(--bad); box-shadow: 0 0 0 3px rgba(255, 107, 107, .18); }
-.eng-fee {
-  height: 18px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; line-height: 18px; font-weight: 600;
-  background: rgba(245, 176, 65, .2); color: var(--warn-t);
-}
-.eng.remote { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-t); }
-.eng.remote .chev { color: rgba(255, 214, 153, .6); }
+.eng.warm { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-t); }
 .eng.bad { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad-t); }
-.eng.bad .chev { color: rgba(255, 184, 184, .6); }
-.eng.open { box-shadow: 0 0 0 3px rgba(255, 255, 255, .05); }
-@media (hover: hover) { .eng:not(.remote):not(.bad):hover { background: var(--fill-2); } }
-
-/* 「在哪台上跑」下拉：挂在 body 上贴胶囊右下（.menu 的外观在 gallery.css，跟卡片「⋯」一套） */
-.eng-menu { position: fixed; width: 320px; max-width: calc(100vw - 16px); }
-.menu > .eng-row { height: auto; border: 1px solid transparent; }   /* 其余跟菜单行一样（.menu > button） */
-.eng-row + .eng-row { margin-top: 4px; }
-.eng-row.on { background: var(--fill-2); border-color: var(--line-2); }
-.eng-row.on.warm { background: var(--warn-bg); border-color: var(--warn-line); }
-.eng-row.off { opacity: .55; }
-@media (hover: hover) { .menu > .eng-row:not(.on):hover { background: var(--fill); } }
-.eng-ic {
-  width: 36px; height: 36px; border-radius: 10px; flex: none;
-  display: grid; place-items: center; background: var(--fill-2); color: var(--t2);
-}
-.eng-row.warm .eng-ic { background: rgba(245, 176, 65, .16); color: var(--warn); }
-.eng-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.eng-tx b { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.eng-tx small { font-size: 11.5px; color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 当前那台打勾：本机是「选中」的紫色，远端跟着整行的琥珀色 */
-.menu > .eng-row > .check { color: var(--ac-2); }
-.menu > .eng-row.warm > .check { color: var(--warn); }
+@media (hover: hover) { .eng:not(.warm):not(.bad):hover { background: var(--fill-2); } }
 
 @media (max-width: 640px) {
   .topbar { height: 52px; padding: 0 10px 0 14px; }
   .top-run { padding: 0 9px; }
   .top-run span { display: none; }
-  .eng { height: 30px; padding: 0 7px 0 9px; font-size: 12px; }
+  .eng { height: 30px; padding: 0 9px; font-size: 12px; }
 }

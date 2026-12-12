@@ -1,5 +1,7 @@
-// 跟 server/ 下发的 JSON 一一对应：参数 schema 见 server/params.py，模型见 registry.View.schema，
-// 任务见 service.create，引擎见 engines.Engine.public
+// 跟页面里的本地服务（local/）下发的 JSON 一一对应：参数 schema 见 local/params.ts，模型见 local/models.ts，
+// 任务、引擎见 local/service.ts，模型文件见 local/weights.ts
+export type { WeightKey } from "./local/models";
+export type { WeightView } from "./local/weights";
 
 export type Dot = "ok" | "warn" | null;
 export type Kind = "image" | "video" | "post" | "import";   // import：拖进作品库的图片、视频
@@ -142,14 +144,10 @@ export interface ModelsPayload {
 export interface Engine {
   id: string;
   label: string;
-  remote: boolean;
   ok: boolean;
-  live: boolean;
+  detail: string;          // 不能跑的原因（模型没下好、盒子没起来）
   queue_remaining: number;
   gpu: string | null;
-  vram_total: number | null;
-  vram_free: number | null;
-  comfy: string | null;
 }
 
 export type JobStatus = "queued" | "running" | "done" | "error" | "canceled" | "lost";

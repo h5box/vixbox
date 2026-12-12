@@ -166,6 +166,27 @@
 .sheet .rcard:disabled { opacity: .5; }
 @media (hover: hover) { .sheet .rcard:not(.on):not(:disabled):hover { background: var(--fill-2); } }
 
+/* 模型文件面板：一行一个文件，在下的带进度条 */
+.sheet.weights { width: min(440px, 100%); }
+.w-group + .w-group { margin-top: 14px; }
+.w-row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--fill);
+}
+.w-row + .w-row { margin-top: 6px; }
+.w-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.w-tx b { font-size: 13px; font-weight: 600; }
+.w-tx small { font-size: 11.5px; line-height: 1.5; color: var(--t3); font-variant-numeric: tabular-nums; }
+.w-row.ready .w-st { color: var(--ok); }
+.w-row.failed .w-st { color: var(--bad-t); }
+.w-row.loading .w-st { color: var(--t2); }
+.w-bar { height: 4px; margin-top: 4px; border-radius: 2px; background: var(--fill-2); overflow: hidden; }
+.w-bar i { display: block; height: 100%; background: var(--ac); transition: width var(--d-2); }
+.w-license {
+  display: flex; align-items: flex-start; gap: 8px; margin-top: 16px;
+  font-size: 12px; line-height: 1.55; color: var(--t2); cursor: pointer;
+}
+.w-license input { margin-top: 3px; accent-color: var(--ac); }
+
 /* ════════ 吐司：输入区上方居中 ════════ */
 
 .toasts {

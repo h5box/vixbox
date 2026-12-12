@@ -4,7 +4,6 @@ import { Play, RotateCcw, Trash2, TriangleAlert } from "@lucide/vue";
 import { computed } from "vue";
 import { useArm } from "../composables/arm";
 import { thumbUrl } from "../lib/api";
-import { tilesOf } from "../lib/tiles/source";
 import { useTrash } from "../stores/trash";
 import { useUi } from "../stores/ui";
 import type { TrashedJob } from "../types";
@@ -29,7 +28,7 @@ function open() {
     return {
       job: j.id, trash: true, url: m.url, kind: m.kind, title: j.prompt || j.name || j.model_label,
       bits: [j.model_label, j.summary, `还剩 ${daysLeft(j)} 天自动清除`],
-      w: m.width, h: m.height, thumb: thumbUrl(m), tiles: m.kind === "image" ? tilesOf(m.url) : undefined,
+      w: m.width, h: m.height, thumb: thumbUrl(m),
     };
   });
   ui.viewer = { items, index: Math.max(0, items.findIndex((it) => it.job === props.job.id)) };

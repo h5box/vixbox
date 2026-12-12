@@ -16,7 +16,7 @@ async function setup(opts: { engine?: ReturnType<typeof testEngine>; have?: stri
   const files = memoryFiles();
   const engine = opts.engine ?? testEngine();
   const have = new Set(opts.have ?? ALL);
-  const service = new Service({ store, files, raster: fakeRaster, engine, weights: { ready: (k) => have.has(k) }, now: opts.now });
+  const service = new Service({ store, files, raster: fakeRaster, engine, weights: { ready: (k) => have.has(k), files: () => ({}), view: () => [], fetch: () => {}, cancel: () => {} }, now: opts.now });
   const events: [string, unknown][] = [];
   service.on((e, d) => events.push([e, d]));
   return { service, store, files, engine, persist, events, have };
