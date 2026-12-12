@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
-const [url, profile, outDir, prompt = '一家老式茶馆门口的木质招牌，上面用毛笔写着“清风茶舍”四个大字，傍晚暖光，街景摄影'] =
-  process.argv.slice(2);
+const [url, profile, outDir, given] = process.argv.slice(2);
+// 包装脚本不给提示词时传进来的是空串
+const prompt = given || '一家老式茶馆门口的木质招牌，上面用毛笔写着“清风茶舍”四个大字，傍晚暖光，街景摄影';
 if (!outDir) {
   console.error('用法：drive-app.mjs <界面地址> <Chrome 用户目录> <输出目录> [提示词]');
   process.exit(2);
@@ -27,7 +28,8 @@ const lap = (name) => {
 
 const ctx = await chromium.launchPersistentContext(profile, { channel: 'chrome', headless: true, viewport: { width: 1280, height: 860 } });
 const page = ctx.pages()[0] ?? (await ctx.newPage());
-page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`));
+// 页面日志边跑边打（引擎的 [sd] 行是 debug 级），卡住时不用等到结束才看得到
+page.on('console', (m) => say(`[${m.type()}] ${m.text()}`));
 page.on('pageerror', (e) => say(`[pageerror] ${e.message}`));
 /** 每 15 秒报一次 pred() 给的状态，直到 done() 为真或超时 */
 async function until(what, done, pred, ms) {
@@ -52,21 +54,34 @@ try {
   result.controlled = await page.evaluate(() => !!navigator.serviceWorker.controller);
   lap('page');
   if ((await pill()).trim() !== '本机') {
-    if (!(await page.locator('.sheet.weights').count())) await page.click('button.eng');
+    // 出图要的权重没齐时界面自己开面板；没开再点顶栏
+    await page.waitForSelector('.sheet.weights', { timeout: 5000 }).catch(() => page.click('button.eng'));
     await page.waitForSelector('.sheet.weights');
     const box = page.locator('.w-license input[type=checkbox]');
-    if (!(await box.isChecked())) await box.check();
     const go = page.locator('.sheet-go.btn-primary');
+    result.free = await page.locator('.sheet-name small').innerText();
+    if (!(await box.isChecked())) {
+      result.goDisabledBeforeLicense = await go.isDisabled();
+      await page.screenshot({ path: path.join(outDir, 'weights.png') });
+      await box.check();
+    }
     if (await go.count()) await go.click();
     await until('权重', async () => (await pill()).trim() === '本机', pill, 60 * 60000);
     await page.keyboard.press('Escape');
   }
   lap('weights');
   await page.fill('#prompt', prompt);
+  result.sendEnabled = await page.locator('button.send').isEnabled();
   await page.click('button.send');
-  const card = page.locator('article.card').first();
-  await until('出图', async () => (await page.locator('article.card.is-done').count()) > 0,
-    async () => (await card.innerText()).replace(/\s+/g, ' ').slice(0, 80), 30 * 60000);
+  await page.waitForTimeout(3000);
+  await page.screenshot({ path: path.join(outDir, 'sent.png') });
+  say(`吐司：${(await page.locator('.toast').allInnerTexts()).join(' | ') || '无'}`);
+  // 不用会自动等待的 locator 读法：卡片还没有时立刻返回
+  const cardState = () => page.evaluate(() => {
+    const el = document.querySelector('article.card');
+    return el ? `${el.className} ${el.textContent.replace(/\s+/g, ' ').slice(0, 80)}` : '没有卡片';
+  });
+  await until('出图', async () => (await page.locator('article.card.is-done').count()) > 0, cardState, 30 * 60000);
   lap('job');
   const src = await page.locator('article.card.is-done img.card-img').first().getAttribute('src');
   const full = await page.evaluate(async (s) => {

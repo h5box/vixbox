@@ -49,7 +49,7 @@ onMounted(async () => {
       composer.loadModels();   // 模型下好、引擎起来 / 挂了：模型表、就绪状态跟着变
     },
     weights(list) {
-      app.weights = list;
+      app.setWeights(list);
     },
   });
   if (!app.weightsReady && !app.downloading) ui.weights = true;   // 头一回打开：先下模型

@@ -12,9 +12,10 @@
   box-shadow: var(--ac-glow), inset 0 1px 0 rgba(255, 255, 255, .22);
 }
 .btn-block { width: 100%; height: 42px; border-radius: 12px; font-size: 14px; }
+.btn:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
 @media (hover: hover) {
-  .btn:hover { background: var(--fill-3); }
-  .btn-primary:hover { background: var(--ac-grad); filter: brightness(1.08); }
+  .btn:not(:disabled):hover { background: var(--fill-3); }
+  .btn-primary:not(:disabled):hover { background: var(--ac-grad); filter: brightness(1.08); }
 }
 
 /* 图标按钮 */
