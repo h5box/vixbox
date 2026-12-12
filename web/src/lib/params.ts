@@ -2,13 +2,11 @@
 // 跟 server/params.py 是一套规则：界面不认识某个模型，只认识参数类型。
 
 import type {
-  AspectRow, ChoiceParam, ChoiceVariant, ImagesParam, Model, OptionSchema, Param, SizeParam, Slots, TierRow, TimesParam,
-  Values,
+  AspectRow, ChoiceParam, ChoiceVariant, ImagesParam, Model, OptionSchema, Param, SizeParam, Slots, TierRow, Values,
 } from "../types";
 import { shapeBox } from "./size";
 
 export interface SizeValue { aspect: string; tier: string }
-export interface LoraValue { name: string; strength: number }
 
 export function isActive(p: Param, values: Values, task: string): boolean {
   if (!p.tasks.includes(task)) return false;
@@ -24,80 +22,11 @@ export function slotLabel(slots: Slots, index: number): string {
   return slots.tag.replace("{n}", String(index + 1));
 }
 
-/** 当前任务下生效的关键帧时间参数（视频才有）；给了 images 就只要跟那一组图对应的。 */
-export function timesParam(model: Model | null, values: Values, task: string, images?: string): TimesParam | null {
-  return model?.params.find((q): q is TimesParam => q.kind === "times" && isActive(q, values, task)
-    && (images === undefined || q.images === images)) ?? null;
-}
-
-/** 关键帧的时间，跟 server/params.py 的 spread 同一套：钉了的不动，没钉的在前后钉住的两张之间均匀排；
- *  第一张没钉就在 0 秒，最后一张没钉就在结尾（只有一张就是 0 秒）。 */
-export function spreadTimes(pins: (number | null)[], total: number): number[] {
-  const n = pins.length;
-  if (!n) return [];
-  const anchors: [number, number][] = pins.flatMap((t, i) => (t === null ? [] : [[i, t] as [number, number]]));
-  if (pins[0] === null) anchors.unshift([0, 0]);
-  if (n > 1 && pins[n - 1] === null) anchors.push([n - 1, total]);
-  const times = new Array<number>(n).fill(0);
-  for (let a = 0; a + 1 < anchors.length; a += 1) {
-    const [i, ti] = anchors[a];
-    const [j, tj] = anchors[a + 1];
-    for (let k = i + 1; k < j; k += 1) times[k] = ti + ((tj - ti) * (k - i)) / (j - i);
-  }
-  for (const [i, t] of anchors) times[i] = t;
-  return times.map((t) => Math.round(t * 1000) / 1000);
-}
-
-/** 钉住的时间里用得上的：从前往后，离前面定住的那张、离结尾（后面每张留 step）都排得开的才算数，不然当没钉。
- *  时长从 10 秒换成 5 秒、钉在结尾的那张后面又接了一张，都靠它不出排不开的时间 */
-export function usablePins(pins: (number | null)[], total: number, step: number): (number | null)[] {
-  const n = pins.length;
-  let prev: [number, number] | null = pins[0] === null ? [0, 0] : null;   // 上一张定住的：第几张、几秒
-  return pins.map((t, i) => {
-    if (t === null) return null;
-    const lo = prev ? prev[1] + (i - prev[0]) * step : 0;
-    const hi = i === n - 1 ? total : total - (n - 1 - i) * step;
-    if (t < lo - 1e-6 || t > hi + 1e-6) return null;
-    prev = [i, t];
-    return t;
-  });
-}
-
-/** 第 i 张能钉到的范围：前后最近的定住的那张（钉了的，或者两头）之间；中间没钉的几张也要各留出 step，
- *  拖到哪儿都不会挤得比 step 还近。两头按 step 取整。 */
-export function timeRange(pins: (number | null)[], total: number, i: number, step: number): [number, number] {
-  const n = pins.length;
-  const fixed = (k: number) => pins[k] !== null || k === 0 || k === n - 1;
-  const at = spreadTimes(pins, total);
-  let lo = i - 1;
-  while (lo >= 0 && !fixed(lo)) lo -= 1;
-  let hi = i + 1;
-  while (hi < n && !fixed(hi)) hi += 1;
-  const min = lo < 0 ? 0 : at[lo] + (i - lo) * step;
-  const max = hi >= n ? total : at[hi] - (hi - i) * step;
-  const snap = (t: number, round: (x: number) => number) => Math.round(round(t / step) * step * 1000) / 1000 + 0;   // + 0：别出 -0
-  return [snap(Math.max(0, min) - 1e-6, Math.ceil), snap(Math.min(total, max) + 1e-6, Math.floor)];
-}
-
-/** 槽位上写的：0 秒是首帧、结尾是尾帧，别的写几秒 */
-export function timeLabel(t: number, total: number): string {
-  if (t <= 0) return "首帧";
-  if (t >= total) return "尾帧";
-  return `${Number(t.toFixed(1))}s`;
-}
-
-/** 卡片上怎么写这几张关键帧，跟服务端 summary 同一套 */
-export function keyframesText(times: number[], total: number): string {
-  if (times.length === 1 && times[0] === 0) return "首帧";
-  if (times.length === 2 && times[0] === 0 && times[1] === total) return "首尾帧";
-  return `${times.length} 张关键帧`;
-}
-
 export function slotToken(slots: Slots, index: number): string | null {
   return slots.token ? slots.token.replace("{n}", String(index + 1)) : null;
 }
 
-/** 没下载的档（视频超清要的放大模型不在）退回默认档，记住的选择不动 */
+/** 没下载的档退回默认档，记住的选择不动 */
 export function pickSize(p: SizeParam, want: unknown): SizeValue {
   const w = (want ?? {}) as Partial<SizeValue>;
   const aspect = p.aspects.some((a) => a.id === w.aspect) ? String(w.aspect) : p.default.aspect;
@@ -111,7 +40,7 @@ export function sizeRows(p: SizeParam, v: SizeValue): { row: AspectRow | null; t
   return { row, tier: row?.sizes.find((s) => s.id === v.tier) ?? null };
 }
 
-/** 选项在现在这档清晰度下选不了（长视频大档跑不动）：返回这档的名字（「超清」），选得了是空串 */
+/** 选项在现在这档清晰度下选不了：返回这档的名字（「大」），选得了是空串 */
 export function tierBlock(model: Model, values: Values, o: OptionSchema): string {
   const p = o.tiers.length ? sizeParam(model) : null;
   const v = p ? values[p.id] as SizeValue | undefined : undefined;
@@ -127,8 +56,7 @@ function clamp(n: number, min: number, max: number): number {
  * 用户选过的 → 这台引擎上这个模型实际用的。
  * 没下载的档退到默认档或第一个下载好的（记住的选择不动，换回有它的引擎还是它）；
  * inputs（改图、托盘里有图）时只能光生图的档也这样退；
- * `by` 的参数被退了档（选的服装编辑、这台没有那个 LoRA），跟着它的参数回到新分表的默认——
- * 退回原版还留着服装编辑的 40 步，会悄悄慢一倍多。
+ * `by` 的参数被退了档，跟着它的参数回到新分表的默认（不然留着上一档的步数，会悄悄慢一倍多）。
  */
 export function effective(model: Model, picked: Values, inputs = false): Values {
   const out: Values = {};
@@ -140,7 +68,7 @@ export function effective(model: Model, picked: Values, inputs = false): Values 
         const fellBack = p.by !== null && picked[p.by] !== undefined && out[p.by] !== picked[p.by];
         const fits = (o: OptionSchema) => !tierBlock(model, out, o);
         const ready = spec.options.filter((o) => o.ready && !(inputs && o.bare) && fits(o));
-        // 选的这档清晰度跑不了：退到它前面最近能选的（15 秒换到超清退成 10 秒，不是默认的 5 秒）
+        // 选的这档清晰度跑不了：退到它前面最近能选的，不是默认档
         const wanted = spec.options.find((o) => o.id === want);
         const capped = wanted?.ready && !fits(wanted)
           ? spec.options.slice(0, spec.options.indexOf(wanted)).filter((o) => ready.includes(o)).pop() : undefined;
@@ -158,12 +86,6 @@ export function effective(model: Model, picked: Values, inputs = false): Values 
       case "size":
         out[p.id] = pickSize(p, want);
         break;
-      case "lora": {
-        const v = want as Partial<LoraValue> | null | undefined;
-        out[p.id] = v && p.options.some((o) => o.id === v.name)
-          ? { name: v.name, strength: clamp(Number(v.strength ?? p.default), p.min, p.max) } : null;
-        break;
-      }
     }
   }
   return out;
@@ -189,7 +111,6 @@ function worthy(p: Param, values: Values): boolean {
   switch (p.kind) {
     case "choice": return choiceSpec(p, values).options.length > 1;
     case "toggle": case "slider": case "size": case "seed": return true;
-    case "lora": return p.options.length > 0;
     default: return false;
   }
 }
@@ -230,9 +151,6 @@ export function pills(model: Model, values: Values, task: string, seed = ""): Pi
         tail = tier ? ` · ${tier.label}` : "";
       } else if (p.kind === "seed") {
         parts.push(seed || "随机");
-      } else if (p.kind === "lora") {
-        const lora = v as LoraValue | null;
-        parts.push(lora ? (p.options.find((o) => o.id === lora.name)?.label ?? lora.name) : "无");
       }
     }
     out.push({
@@ -246,14 +164,14 @@ export function pills(model: Model, values: Values, task: string, seed = ""): Pi
   return out.sort((a, b) => a.order - b.order);
 }
 
-/** 「高级」面板里的参数：标了 advanced 的，一行一个。LoRA 列表空着也留一行，说清楚往哪放 */
+/** 「高级」面板里的参数：标了 advanced 的，一行一个 */
 export function advancedParams(model: Model, values: Values, task: string): Param[] {
   return model.params
-    .filter((p) => p.pop && p.advanced && isActive(p, values, task) && (p.kind === "lora" || worthy(p, values)))
+    .filter((p) => p.pop && p.advanced && isActive(p, values, task) && worthy(p, values))
     .sort((a, b) => a.order - b.order);
 }
 
-/** 高级项改过没有（种子另算）。默认值按「只留常用项的选择」重算：NSFW 模式下的 25 步是那一档的默认，不算改过 */
+/** 高级项改过没有（种子另算）。默认值按「只留常用项的选择」重算：跟着 by 换到的那一档默认，不算改过 */
 export function advancedChanged(model: Model, picked: Values, values: Values, task: string): boolean {
   const common = Object.fromEntries(Object.entries(picked)
     .filter(([id]) => !model.params.some((p) => p.id === id && p.advanced)));
@@ -292,14 +210,12 @@ export function fallbacks(model: Model, picked: Values, values: Values, task: st
   return out;
 }
 
-/** extra：编辑器、作品菜单直接给的值（改图的原图、蒙版、四边扩几成，后处理的来源），按参数 id，优先。
- *  times：关键帧钉住的秒数（没钉的是 null），跟 images 一张一张对应 */
-/** images、times 按输入图参数的 id 给（视频两组：关键帧和它的时间、参考图） */
+/** images：托盘每排上传好的 id，按输入图参数的 id 给。
+ *  extra：编辑器、作品菜单直接给的值（改图的原图、蒙版、四边扩几成，后处理的来源），按参数 id，优先。 */
 export interface Inputs {
   prompt: string;
   seed: string;
   images: Record<string, string[]>;
-  times?: Record<string, (number | null)[] | undefined>;
   extra?: Values;
 }
 
@@ -312,10 +228,6 @@ export function payload(model: Model, values: Values, task: string, inputs: Inpu
     else if (p.kind === "prompt") out[p.id] = inputs.prompt;
     else if (p.kind === "seed") { if (inputs.seed) out[p.id] = inputs.seed; }
     else if (p.kind === "images") out[p.id] = inputs.images[p.id] ?? [];
-    else if (p.kind === "times") {
-      const times = inputs.times?.[p.images];
-      if (times?.some((t) => t !== null)) out[p.id] = times;
-    }
     else if (p.kind !== "picture" && values[p.id] !== null && values[p.id] !== undefined) out[p.id] = values[p.id];
   }
   return out;
@@ -332,7 +244,7 @@ export function editorValues(model: Model, task: string, from: Values): Values {
   return out;
 }
 
-/** 当前任务下生效的输入图参数，按顺序是托盘里的一排排（视频：关键帧、参考图）；不吃图就是空的。 */
+/** 当前任务下生效的输入图参数，按顺序是托盘里的一排排；不吃图就是空的。 */
 export function imagesParams(model: Model | null, values: Values, task: string): ImagesParam[] {
   return model?.params.filter((q): q is ImagesParam => q.kind === "images" && isActive(q, values, task)) ?? [];
 }

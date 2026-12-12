@@ -4,7 +4,7 @@ export type { WeightKey } from "./local/models";
 export type { WeightView } from "./local/weights";
 
 export type Dot = "ok" | "warn" | null;
-export type Kind = "image" | "video" | "post" | "import";   // import：拖进作品库的图片、视频
+export type Kind = "image" | "post" | "import";   // import：拖进作品库的图片
 export type Task = "generate" | "inpaint" | "outpaint";
 export type EditTask = Exclude<Task, "generate">;
 export type Values = Record<string, unknown>;
@@ -17,7 +17,7 @@ export interface OptionSchema {
   ready: boolean;
   dot: Dot;
   bare: boolean;      // 只能光生图：局部重绘、扩图不出，放了参考图点不了
-  tiers: string[];    // 只在这几档清晰度能选（长视频大档跑不动）；空着都行
+  tiers: string[];    // 只在这几档清晰度能选；空着都行
 }
 
 interface ParamBase {
@@ -79,39 +79,19 @@ export interface SizeParam extends ParamBase {
 }
 
 export interface Slots { max: number; label: string; tag: string; token: string | null; note: string }
-/** 一组输入图，托盘里的一排（视频有两组：关键帧、参考图） */
+/** 一组输入图，托盘里的一排 */
 export interface ImagesParam extends ParamBase {
   kind: "images";
   hint: string;
   slots: Slots;
 }
 
-/** 关键帧钉在第几秒：跟 images 那个参数一张一张对应，时长看 duration 那个参数（秒） */
-export interface TimesParam extends ParamBase {
-  kind: "times";
-  images: string;
-  duration: string;
-  step: number;
-}
-
-export interface LoraParam extends ParamBase {
-  kind: "lora";
-  folder: string;
-  options: { id: string; label: string }[];
-  min: number;
-  max: number;
-  step: number;
-  default: number;
-}
-
 export type Param =
   | PromptParam | SeedParam | PictureParam | ChoiceParam | ToggleParam
-  | SliderParam | SizeParam | ImagesParam | TimesParam | LoraParam;
+  | SliderParam | SizeParam | ImagesParam;
 
-// width / height / duration（视频秒数）：服务端取回成品时读的（早先的作品没有）
-// splat、mesh：以前转 3D 出的高斯泼溅（.spz）、网格（.glb），排在当封面的预览视频后面
-export interface Media { kind: "image" | "video" | "splat" | "mesh" | "file"; filename: string; subfolder: string; url: string;
-  width?: number; height?: number; duration?: number }
+// width / height：存成品时读的（早先的作品没有）
+export interface Media { kind: "image"; filename: string; subfolder: string; url: string; width?: number; height?: number }
 
 export interface ModelStats {
   runs: number;
@@ -152,17 +132,6 @@ export interface Engine {
 
 export type JobStatus = "queued" | "running" | "done" | "error" | "canceled" | "lost";
 
-/** 分块放大：成品多大、每列每行块从哪起、块多大（都是成品像素）、拼好几块；base 是原图（查看器拿它的瓦片垫底） */
-export interface Blocks {
-  size: [number, number];
-  cols: number[];
-  rows: number[];
-  tile: [number, number];
-  done: number;
-  total: number;
-  base: string | null;
-}
-
 export interface Job {
   id: string;
   rev: number;            // 每改一次加一：提交的返回和事件流谁先到不一定，留新的
@@ -182,8 +151,7 @@ export interface Job {
   status: JobStatus;
   stage: string | null;
   progress: { value: number; max: number } | null;
-  preview?: number | null;   // 在跑时引擎发来的第几张采样预览（/api/jobs/{id}/preview?n=… 取最新一张；分块放大是拼好几块）
-  blocks?: Blocks;           // 分块放大
+  preview?: number | null;   // 在跑时引擎发来的第几张采样预览（/api/jobs/{id}/preview?n=… 取最新一张）
   error: string | null;
   created_at: number;
   started_at: number | null;

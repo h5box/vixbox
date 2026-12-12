@@ -72,7 +72,7 @@ onBeforeUnmount(() => observer?.disconnect());
             :title="model.title" @click="emit('open', 'model')">
       <CircleSlash v-if="model.off" :size="16" class="i" />
       <template v-else>
-        <!-- 最近一条成品的缩略图当封面（视频是第一帧）；手机上换成模式图标（图片 / 视频拨片并进了模型抽屉） -->
+        <!-- 最近一条成品的缩略图当封面；手机上换成图标 -->
         <img v-if="model.cover" class="pill-thumb" :src="thumbUrl(model.cover)" alt="" />
         <ImageIcon v-else :size="16" class="i pill-ic" />
         <ImageIcon :size="16" class="i m-only" />

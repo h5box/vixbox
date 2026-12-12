@@ -16,7 +16,7 @@ const value = computed(() => composer.values[props.param.id] as SizeValue);
 const current = computed(() => sizeRows(props.param, value.value));
 const tiers = computed(() => current.value.row?.sizes ?? []);
 const boxes = computed(() => props.param.aspects.map((a) => ({ a, box: shapeBox(a.width, a.height, 28) })));
-// 比例默认跟第 1 张图（有关键帧跟关键帧，没有跟参考图）；手动选过就钉住（清空托盘解开）
+// 比例默认跟第 1 张图；手动选过就钉住（清空托盘解开）
 const whom = computed(() => tray.active.find((l) => l.items.length)?.what ?? "参考图");
 const pinned = computed(() => tray.stacked && composer.aspectPinned);
 

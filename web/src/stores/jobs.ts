@@ -112,7 +112,7 @@ export const useJobs = defineStore("jobs", () => {
     }
   }
 
-  /** 拖进作品库的图片、视频：按顺序一个个传，传完就是一条完成的作品（「导入」），滚回顶上看它。
+  /** 拖进作品库的图片：按顺序一个个传，传完就是一条完成的作品（「导入」），滚回顶上看它。
    *  收不收、存成什么格式服务端按内容认 */
   async function importFiles(files: File[]) {
     let done = 0;

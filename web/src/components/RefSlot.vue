@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// 输入区左上角的素材位：没有图是一张「＋」卡（加第一排：视频的关键帧、图片的参考图）；有了叠成一摞（几排的图叠在一起，
-// 悬停 / 点一下浮出托盘，一排一排改，视频的参考图在托盘第二排加）。视频跟图片一样只有这一块。
-// 改图时是那张底图。模型不吃图就整块不出
+// 输入区左上角的素材位：没有图是一张「＋」卡（加第一排）；有了叠成一摞（几排的图叠在一起，
+// 悬停 / 点一下浮出托盘，一排一排改）。改图时是那张底图。模型不吃图就整块不出
 import { ImagePlus } from "@lucide/vue";
 import { computed } from "vue";
 import { thumbUrl } from "../lib/api";
@@ -17,13 +16,13 @@ const ui = useUi();
 
 const first = computed(() => tray.active[0] ?? null);
 const hint = computed(() => (first.value?.param?.hint ? `（${first.value.param.hint}）` : ""));   // 插件写的「拖进来 · 粘贴 · 点击选择」
-// 一摞上写「2 张关键帧、1 张参考图」
+// 一摞上写「2 张参考图」
 const told = computed(() => tray.active.filter((l) => l.items.length).map((l) => `${l.items.length} 张${l.what}`).join("、"));
 const shown = computed(() => Boolean(composer.edit) || first.value !== null || !composer.ready);
 
 function viewEdit() {
   const e = composer.edit;
-  if (e) ui.viewer = { items: [{ url: e.url, kind: "image", title: EDIT_NAMES[e.task], bits: [] }], index: 0 };
+  if (e) ui.viewer = { items: [{ url: e.url, title: EDIT_NAMES[e.task], bits: [] }], index: 0 };
 }
 </script>
 

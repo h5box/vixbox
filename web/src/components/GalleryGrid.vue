@@ -37,7 +37,7 @@ watch(() => jobs.revealed, () => {
 </script>
 
 <template>
-  <!-- 整页滚：顶栏、输入区都浮在上面；列表按 key 增量更新，正在播的视频不会被重建 -->
+  <!-- 整页滚：顶栏、输入区都浮在上面；列表按 key 增量更新，别整块重建 -->
   <main ref="box" class="gallery" @scroll.passive="ui.menu = null">
     <div class="grid">
       <JobCard v-for="job in jobs.list" :key="job.id" :job="job" />

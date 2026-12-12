@@ -31,8 +31,7 @@ const icon = computed(() => paramIcon(props.model.params.find((p) => p.icon)?.ic
 const note = computed(() => {
   const median = props.model.stats.median;
   const took = median != null ? `${app.engine?.label ?? ""}中位 ${fmtDuration(median)}` : "";
-  const source = props.job.media[0]?.kind === "video" ? "原视频" : "原图";
-  return [took, `出一条新作品挂在${source}下面`].filter(Boolean).join(" · ");
+  return [took, "出一条新作品挂在原图下面"].filter(Boolean).join(" · ");
 });
 
 function options(p: ChoiceParam): OptionSchema[] {

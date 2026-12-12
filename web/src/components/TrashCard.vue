@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 回收站里的一张：画面（点开看大图）、名字、还剩几天、恢复、彻底删除（点两下）
-import { Play, RotateCcw, Trash2, TriangleAlert } from "@lucide/vue";
+import { RotateCcw, Trash2, TriangleAlert } from "@lucide/vue";
 import { computed } from "vue";
 import { useArm } from "../composables/arm";
 import { thumbUrl } from "../lib/api";
@@ -26,7 +26,7 @@ function open() {
   const items = trash.list.filter((j) => j.media.length).map((j) => {
     const m = j.media[0];
     return {
-      job: j.id, trash: true, url: m.url, kind: m.kind, title: j.prompt || j.name || j.model_label,
+      job: j.id, trash: true, url: m.url, title: j.prompt || j.name || j.model_label,
       bits: [j.model_label, j.summary, `还剩 ${daysLeft(j)} 天自动清除`],
       w: m.width, h: m.height, thumb: thumbUrl(m),
     };
@@ -39,7 +39,6 @@ function open() {
   <article class="card tcard">
     <img v-if="media" class="card-img" :src="thumbUrl(media)" :alt="title" loading="lazy" draggable="false" @click="open" />
     <div v-else class="tcard-fail"><TriangleAlert :size="20" :stroke-width="2" class="i" /></div>
-    <span v-if="media?.kind === 'video'" class="tag card-badge"><Play :size="11" :stroke-width="2.4" class="i" /></span>
     <div class="tcard-ov">
       <p class="tcard-t" :title="title">{{ title }}</p>
       <div class="tcard-row">

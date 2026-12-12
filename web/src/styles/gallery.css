@@ -36,15 +36,12 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
 }
 .card-media { position: absolute; inset: 0; }
-.card-media.can-open { cursor: zoom-in; }   /* 在拼的分块放大：点开边跑边看 */
 .card-media.has-media { cursor: zoom-in; }
 .card-img {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block;
   object-fit: cover; object-position: 50% 30%;
   transition: transform .6s var(--e-out);
 }
-video.card-img { pointer-events: none; }   /* 卡片里不给视频控件，点击交给格子 */
-.card-badge { position: absolute; left: 10px; top: 10px; z-index: 2; transition: opacity var(--d-2); }
 .card button:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
 
 /* 悬停层：上下渐暗，左上类型标签，下方提示词两行 + 参数行 + 当参考图 / 复用参数 / 下载 / ⋯ */
@@ -73,11 +70,9 @@ video.card-img { pointer-events: none; }   /* 卡片里不给视频控件，点�
 /* 「⋯」菜单开着、键盘移进来时也亮着（只认键盘焦点：鼠标点过的按钮留着焦点，层不能一直亮） */
 .card.menu-open .card-ov, .card-media:has(:focus-visible) .card-ov { opacity: 1; }
 .card.menu-open .card-img { transform: scale(1.025); }
-.card.menu-open .card-badge { opacity: 0; }
 @media (hover: hover) {
   .card-media.has-media:hover .card-ov { opacity: 1; }
   .card-media.has-media:hover .card-img { transform: scale(1.025); }
-  .card-media.has-media:hover .card-badge { opacity: 0; }
 }
 /* 触屏没有悬停：完成的卡片只有画面，点开进预览器，操作都在它底部 */
 @media (hover: none) { .card-ov { display: none; } }

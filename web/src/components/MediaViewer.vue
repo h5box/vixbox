@@ -80,7 +80,7 @@ const buttons = computed<Action[]>(() => {
   const i = it.ref;
   const lane = useRefs(it.lane);
   const token = lane.token(i);
-  const other = tray.active.find((l) => l.lane !== lane.lane);   // 视频：关键帧 ⇄ 参考图
+  const other = tray.active.find((l) => l.lane !== lane.lane);   // 模型有两排时：换到另一排
   const list: Action[] = [];
   if (i > 0) list.push({ act: "refleft", label: "往前挪", icon: ArrowLeft, group: 0 });
   if (i < lane.items.length - 1) list.push({ act: "refright", label: "往后挪", icon: ArrowRight, group: 0 });
@@ -381,8 +381,8 @@ function act(a: string) {
     acts.run(a, job);
     return dropCurrent();
   }
-  // 下载、3D 查看（盖在上面）不关；其余都是回输入条（或者进编辑器）接着弄
-  if (a !== "download" && !a.startsWith("download:") && a !== "view3d") close();
+  // 下载不关；其余都是回输入条（或者进编辑器）接着弄
+  if (a !== "download") close();
   acts.run(a, job);
 }
 
@@ -433,7 +433,7 @@ function dockBlurred(e: FocusEvent) {
 }
 
 // ── 手势 ──
-// 滚轮以光标为锚点缩放；双击默认大小 ↔ 250%、点画面外面关、点视频播放 / 暂停。
+// 滚轮以光标为锚点缩放；双击默认大小 ↔ 250%、点画面外面关。
 // 按下拖过 8px 定这一拖干什么：图超出屏幕就平移（只是上下超出、又是横着拖的不算）；没超出时横着拖是整页拖
 // （旁边一张跟着进来，松手过约两成屏或较快就换张，到头回弹），触屏竖着往下拖是关掉。
 // 触屏另有双指缩放（以两指中点为锚，松手比默认小或只大一点就回弹）、点一下收起 / 放出信息栏。
@@ -488,7 +488,7 @@ function trackX(dx: number): number {
   return raw;
 }
 
-// 这一点在不在画面上：按图（视频）缩放平移后摆在哪儿算
+// 这一点在不在画面上：按图缩放平移后摆在哪儿算
 function onMedia(x: number, y: number): boolean {
   if (!pic.w || !stage.value) return false;
   const c = stageCenter();

@@ -1,7 +1,6 @@
-/* 预览器（设计稿 §6，手机 §10）：整屏看图 / 视频，画面是主角。
+/* 预览器（设计稿 §6，手机 §10）：整屏看图，画面是主角。
    轻控件（计数、缩放、关闭、箭头）跟着 .lit：鼠标动过 2 秒内、信息栏露着时亮，静止就淡掉；
-   信息栏跟着 .dock，收着时底部中间一道细线提示。视频的控件条也跟 .lit，暂停时常驻（.paused）；
-   信息栏出来时叠在控件条上面，两者永不重叠，进度条永远拖得动。 */
+   信息栏跟着 .dock，收着时底部中间一道细线提示。 */
 
 .lightbox {
   position: fixed; inset: 0; z-index: 90;
@@ -18,19 +17,19 @@
   touch-action: none;          /* 双指缩放、拖动、滑动全归我们处理，不让浏览器缩整页 */
   user-select: none; -webkit-user-select: none;
 }
-.lb-stage img, .lb-stage video, .lb-canvas {
+.lb-stage img, .lb-canvas {
   transform-origin: center center;
   transition: transform var(--d-2) var(--e-out);
 }
-.lb-stage img, .lb-stage video { display: block; max-width: 100%; max-height: 100%; }
+.lb-stage img { display: block; max-width: 100%; max-height: 100%; }
 .lb-stage img { -webkit-user-drag: none; }
-/* 图片画布铺满舞台：缩放平移在画布里画，CSS 只管整页拖、下滑关的那点位移（视频的缩放平移是自己的 CSS 变换） */
+/* 图片画布铺满舞台：缩放平移在画布里画，CSS 只管整页拖、下滑关的那点位移 */
 .lb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* 手指跟着走的时候不能有过渡，不然拖起来发黏；松手换页再放慢一点，像相册翻过去 */
-.lb-stage.live img, .lb-stage.live video, .lb-stage.live .lb-canvas { transition: none; }
-.lb-stage.settle img, .lb-stage.settle video, .lb-stage.settle .lb-canvas { transition-duration: var(--d-4); }
-.lb-canvas.zoomed, .lb-stage video.zoomed { cursor: grab; }
-.lb-canvas.grabbing, .lb-stage video.grabbing, .lb-stage.pan { cursor: grabbing; }
+.lb-stage.live img, .lb-stage.live .lb-canvas { transition: none; }
+.lb-stage.settle img, .lb-stage.settle .lb-canvas { transition-duration: var(--d-4); }
+.lb-canvas.zoomed { cursor: grab; }
+.lb-canvas.grabbing, .lb-stage.pan { cursor: grabbing; }
 /* 左右两张：先藏着，等按原图尺寸摆好再露，免得闪一帧缩略图本身的大小 */
 .lb-peer {
   position: absolute; inset: 0; margin: auto;
@@ -96,8 +95,6 @@
 .lightbox.dock .lb-dock { transition-timing-function: var(--e-out); }
 /* 收着的时候只是看不见：Tab 还能走进来（走进来就露出来） */
 .lightbox:not(.dock) .lb-dock { opacity: 0; transform: translate(-50%, 14px); pointer-events: none; }
-/* 视频：叠在控件条（贴底 20、高 52）上面 */
-.lightbox.video .lb-dock { bottom: 80px; }
 .lb-prompt {
   font-size: 14px; line-height: 1.6; color: var(--t1); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -136,48 +133,6 @@
   transition: opacity var(--d-3);
 }
 .lightbox.dock .lb-handle { opacity: 0; }
-/* 视频控件条露着的时候，底下再露一截细线就乱了 */
-.lightbox.video.lit .lb-handle, .lb-ctrl.paused ~ .lb-handle { opacity: 0; }
-
-/* ════════ 视频控件条 ════════ */
-.lb-ctrl {
-  position: absolute; left: 50%; bottom: 20px; z-index: 5;
-  width: min(900px, calc(100% - 40px)); height: 52px;
-  display: flex; align-items: center; gap: 10px; padding: 0 10px;
-  background: var(--glass); backdrop-filter: var(--blur);
-  border: 1px solid var(--line-2); border-radius: 16px;
-  box-shadow: var(--sh-2), var(--hl);
-  transform: translateX(-50%);
-  transition: opacity var(--d-3);
-}
-.lightbox:not(.lit) .lb-ctrl:not(.paused) { opacity: 0; pointer-events: none; }
-.vc {
-  width: 36px; height: 36px; border-radius: var(--r-md); flex: none;
-  display: grid; place-items: center; color: #fff;
-  transition: background var(--d-1), color var(--d-1);
-}
-.vc.on { color: var(--ac-2); }
-@media (hover: hover) { .vc:hover { background: var(--fill-2); } }
-.vt { min-width: 34px; flex: none; text-align: center; font-size: 12px; color: rgba(255, 255, 255, .8); font-variant-numeric: tabular-nums; }
-/* 整条控件条的高度都能点、能拖，看得见的轨道只有 4px */
-.vtrack { position: relative; flex: 1; align-self: stretch; cursor: pointer; touch-action: none; }
-.vtrack::before, .vfill { position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; }
-.vtrack::before { content: ""; right: 0; background: rgba(255, 255, 255, .18); }
-.vfill { background: #fff; }
-.vknob {
-  position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
-  background: #fff; box-shadow: 0 0 0 5px rgba(255, 255, 255, .16), 0 1px 4px rgba(0, 0, 0, .5);
-  transition: box-shadow var(--d-1);
-}
-.vtrack.seeking .vknob { box-shadow: 0 0 0 7px rgba(255, 255, 255, .22), 0 1px 4px rgba(0, 0, 0, .5); }
-/* 控件条收起时，最底下留一道 2px 的进度细线 */
-.lb-line {
-  position: absolute; left: 0; bottom: 0; z-index: 3; height: 2px;
-  background: rgba(255, 255, 255, .7);
-  pointer-events: none;
-  transition: opacity var(--d-3);
-}
-.lightbox.lit .lb-line, .lb-ctrl.paused + .lb-line { opacity: 0; }
 
 /* ════════ 手机 ════════ */
 @media (max-width: 640px) {
@@ -204,47 +159,4 @@
   }
   .lb-act .i { color: var(--t1); }
   .lb-act.end { margin-left: 0; }
-  .lb-ctrl { width: calc(100% - 16px); bottom: max(8px, env(safe-area-inset-bottom)); gap: 6px; padding: 0 6px; }
-  /* 视频：抽屉浮在控件条上面 */
-  .lightbox.video .lb-dock {
-    left: 8px; right: 8px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px);
-    padding-bottom: 12px; border-width: 1px; border-radius: var(--r-2xl);
-  }
-}
-
-/* ── 3D 查看（以前转 3D 的成品，盖在查看器上面；吐司 92 还在它上面） ── */
-.m3 { position: fixed; inset: 0; z-index: 91; background: #050506; }
-.m3-stage { position: absolute; inset: 0; touch-action: none; }
-.m3-stage canvas { display: block; }
-.m3-top {
-  position: absolute; left: 0; right: 0; top: 0; z-index: 2;
-  display: flex; align-items: center; gap: 8px; padding: 16px 16px 0;
-}
-.m3-seg {
-  display: flex; padding: 3px; border-radius: 999px; margin-right: 4px;
-  background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .08); backdrop-filter: blur(12px);
-}
-.m3-seg button { height: 32px; padding: 0 16px; border-radius: 999px; color: var(--t2); font-size: 13px; }
-.m3-seg button.on { color: var(--t1); background: var(--ac-bg); box-shadow: inset 0 0 0 1px var(--ac-line); }
-.m3-dl {
-  display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border-radius: 999px;
-  color: var(--t1); font-size: 12.5px; text-decoration: none;
-  background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .08); backdrop-filter: blur(12px);
-  transition: background var(--d-1);
-}
-.m3-state, .m3-hint {
-  position: absolute; left: 50%; transform: translateX(-50%); margin: 0; pointer-events: none;
-  color: var(--t2); font-size: 12.5px; white-space: nowrap;
-}
-.m3-state { top: 50%; color: var(--t1); }
-.m3-state.bad { color: var(--bad-t); }
-.m3-hint { bottom: max(18px, env(safe-area-inset-bottom)); color: var(--t3); }
-@media (hover: hover) {
-  .m3-seg button:hover:not(.on) { color: var(--t1); }
-  .m3-dl:hover { background: rgba(255, 255, 255, .16); }
-}
-@media (max-width: 640px) {
-  .m3-top { padding: 10px 10px 0; gap: 6px; }
-  .m3-seg button { padding: 0 12px; }
-  .m3-dl { padding: 0 10px; }
 }

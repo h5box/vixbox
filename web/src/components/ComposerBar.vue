@@ -38,7 +38,7 @@ const PHONE = window.matchMedia("(max-width: 640px)");
 const CALM = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // ── 弹层 ──
-// 输入区自己的：模型、各颗常用胶囊、高级、参考图托盘（关键帧的时间也在里面改）。别的名字（顶栏的引擎下拉…）不归这里画
+// 输入区自己的：模型、各颗常用胶囊、高级、参考图托盘
 const owned = computed(() => {
   const list = ["model", ...composer.pills.map((p) => p.pop)];
   if (composer.advanced.length) list.push("advanced");
@@ -100,8 +100,8 @@ function place() {
 // 从一颗胶囊直接换到另一颗（同一类弹层）也要重新贴
 watch(() => [ui.pop, kind.value], () => nextTick(place));
 
-// ── 参考图托盘：桌面悬停那一摞 150ms 浮出，离开摞和托盘 300ms 收；点过那一摞、在托盘里按过（选关键帧、拖滑杆、
-//    移出）就钉住，点外面才收（拖滑杆拖出托盘外也不收）。触屏点一下开关 ──
+// ── 参考图托盘：桌面悬停那一摞 150ms 浮出，离开摞和托盘 300ms 收；点过那一摞、在托盘里按过（移出、排序）
+//    就钉住，点外面才收。触屏点一下开关 ──
 let trayTimer = 0;
 let pinned = false;
 watch(() => ui.pop, (pop) => { if (pop !== "tray") pinned = false; });

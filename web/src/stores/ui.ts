@@ -1,13 +1,12 @@
 import { defineStore } from "pinia";
 import { computed, ref, shallowRef, watch } from "vue";
-import type { Job, Media, Model } from "../types";
+import type { Job, Model } from "../types";
 
 /** kind：""（做完了）、"info"（提醒一下，比如参考图收起来、放回来）、"bad"（出错） */
 export interface Toast { id: number; message: string; kind: "" | "info" | "bad" }
 
 export interface ViewerItem {
   url: string;
-  kind: Media["kind"];
   title: string;
   bits: (string | null)[];
   job?: string;        // 作品
@@ -20,7 +19,7 @@ export interface ViewerItem {
 }
 
 export const useUi = defineStore("ui", () => {
-  const pop = ref<string | null>(null);        // 开着的 chip 弹层（pop id，或 model / engine）
+  const pop = ref<string | null>(null);        // 开着的 chip 弹层（pop id，或 model / advanced / tray）
   const menu = ref<string | null>(null);       // 开着「⋯」菜单的那张卡
   const viewer = shallowRef<{ items: ViewerItem[]; index: number } | null>(null);
   const editor = shallowRef<{ mode: "mask" | "outpaint"; job: Job } | null>(null);

@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type {
-  ChoiceParam, ImagesParam, LoraParam, Model, OptionSchema, Param, SizeParam, SliderParam, ToggleParam, Values,
+  ChoiceParam, ImagesParam, Model, OptionSchema, Param, SizeParam, SliderParam, ToggleParam, Values,
 } from "../types";
 import {
-  advancedChanged, advancedParams, editorValues, effective, fallbacks, imagesParams, isActive, keyframesText, payload,
-  pills as paramPills, spreadTimes, timeLabel, timeRange, usablePins,
+  advancedChanged, advancedParams, editorValues, effective, fallbacks, imagesParams, isActive, payload, pills as paramPills,
 } from "./params";
 import { closestAspect, shapeBox } from "./size";
 import { outpaintSize, workSize } from "./canvas";
@@ -77,7 +76,7 @@ describe("effective", () => {
     expect(effective(model([{ ...mystic, ready: false }]), { mystic: true })).toEqual({ mystic: false });
   });
 
-  it("没下载的清晰度（视频超清缺放大模型）退回默认档，悬停说清楚", () => {
+  it("没下载的清晰度退回默认档，悬停说清楚", () => {
     const uhd = { id: "uhd", label: "超清", note: "", width: 2048, height: 1152 };
     const m = model([{ ...size, aspects: [{ ...size.aspects[0], sizes: [...size.aspects[0].sizes, { ...uhd, ready: false }] }] }]);
     const picked = { size: { aspect: "16:9", tier: "uhd" } };
@@ -158,14 +157,10 @@ describe("常用胶囊", () => {
 
 describe("高级面板", () => {
   const adv = <T extends Param>(p: T): T => ({ ...p, advanced: true });
-  const lora: LoraParam = {
-    ...base, id: "lora", kind: "lora", label: "LoRA", pop: "lora", key: "LoRA", order: 55, advanced: true,
-    folder: "m", options: [], min: 0, max: 1.5, step: 0.05, default: 1,
-  };
 
-  it("标了 advanced 的一行一个，按 order；单档不出，LoRA 列表空着也留一行", () => {
-    const m = model([speed, adv(steps), adv(te), adv(seed), lora, size]);
-    expect(advancedParams(m, effective(m, {}), "generate").map((p) => p.id)).toEqual(["steps", "lora", "seed"]);
+  it("标了 advanced 的一行一个，按 order；单档不出", () => {
+    const m = model([speed, adv(steps), adv(te), adv(seed), size]);
+    expect(advancedParams(m, effective(m, {}), "generate").map((p) => p.id)).toEqual(["steps", "seed"]);
   });
 
   it("改过没有：默认按常用项的选择重算，极速档下的 8 步不算改过", () => {
@@ -217,6 +212,15 @@ describe("payload", () => {
     expect(editorValues(m, "outpaint", job)).toEqual({ source: "s.png", left: 0.5 });
     expect(editorValues(m, "inpaint", job)).toEqual({ source: "s.png" });
   });
+
+  it("两排各发各的；没放图的那排发空的", () => {
+    const refs: ImagesParam = { ...images, id: "refs", order: 42 };
+    const m = model([prompt, images, refs]);
+    expect(payload(m, {}, "generate", { prompt: "x", seed: "", images: { images: ["a.png"], refs: ["b.png", "c.png"] } }))
+      .toEqual({ prompt: "x", images: ["a.png"], refs: ["b.png", "c.png"] });
+    expect(payload(m, {}, "generate", { prompt: "x", seed: "", images: { refs: ["b.png"] } }))
+      .toEqual({ prompt: "x", images: [], refs: ["b.png"] });
+  });
 });
 
 describe("尺寸", () => {
@@ -246,70 +250,3 @@ describe("尺寸", () => {
   });
 });
 
-describe("关键帧时间", () => {
-  it("跟服务端 spread 同一套：钉了的不动，没钉的在前后定住的之间均匀排", () => {
-    const cases: [(number | null)[], number, number[]][] = [
-      [[], 5, []],
-      [[null], 5, [0]],
-      [[null, null], 5, [0, 5]],
-      [[null, null, null], 5, [0, 2.5, 5]],
-      [[null, 1, null, null], 5, [0, 1, 3, 5]],
-      [[null, 2.5], 5, [0, 2.5]],
-      [[2], 10, [2]],
-      [[null, null, 4, null], 10, [0, 2, 4, 10]],
-    ];
-    for (const [pins, total, want] of cases) expect(spreadTimes(pins, total)).toEqual(want);
-  });
-
-  it("拖一张能到的范围：前后定住的那张之间，中间没钉的各留 0.1 秒", () => {
-    expect(timeRange([null, null, null], 5, 1, 0.1)).toEqual([0.1, 4.9]);
-    expect(timeRange([null, null, null, null], 5, 1, 0.1)).toEqual([0.1, 4.8]);   // 后面还有一张没钉的要排
-    expect(timeRange([null, 1, null, null], 5, 3, 0.1)).toEqual([1.2, 5]);         // 最后一张能拖到结尾
-    expect(timeRange([null, null], 5, 0, 0.1)).toEqual([0, 4.9]);                  // 首帧往后拖就没有首帧了
-    expect(timeRange([null, 1.23, null], 5, 2, 0.1)).toEqual([1.4, 5]);            // 取整到 0.1
-  });
-
-  it("排不开的钉住当没钉：结尾那张后面又接一张、时长改短", () => {
-    expect(usablePins([null, 5, null], 5, 0.1)).toEqual([null, null, null]);         // 原来的尾帧后面接了一张
-    expect(usablePins([null, 4.9, null], 5, 0.1)).toEqual([null, 4.9, null]);
-    expect(usablePins([null, 4.9, null, null], 5, 0.1)).toEqual([null, null, null, null]);
-    expect(usablePins([null, 7, null], 5, 0.1)).toEqual([null, null, null]);         // 10 秒换成 5 秒
-    expect(usablePins([null, 2, 2.05, 5], 5, 0.1)).toEqual([null, 2, null, 5]);      // 跟前面那张挤一起
-    expect(usablePins([0.1, null, 0.2], 5, 0.1)).toEqual([0.1, null, null]);          // 中间没钉的也要留位置
-    expect(usablePins([3], 5, 0.1)).toEqual([3]);
-    for (const pins of [[null, 5, null], [null, 2, 2.05, 5], [0.1, null, 0.2], [null, 4.9, null, null]]) {
-      const times = spreadTimes(usablePins(pins, 5, 0.1), 5);
-      expect(times.every((t, i) => !i || t - times[i - 1] >= 0.1 - 1e-6)).toBe(true);
-    }
-  });
-
-  it("槽位和卡片上的写法", () => {
-    expect([0, 2.5, 5].map((t) => timeLabel(t, 5))).toEqual(["首帧", "2.5s", "尾帧"]);
-    expect(timeLabel(5 / 3, 5)).toBe("1.7s");
-    expect(keyframesText([0], 5)).toBe("首帧");
-    expect(keyframesText([0, 10], 10)).toBe("首尾帧");
-    expect(keyframesText([0, 2.5], 5)).toBe("2 张关键帧");
-    expect(keyframesText([0, 2.5, 5], 5)).toBe("3 张关键帧");
-  });
-
-  it("有钉住的才把时间发出去，没钉的是 null", () => {
-    const times = { ...base, id: "times", kind: "times" as const, label: "关键帧时间", pop: null, tasks: ["generate"],
-                    images: "images", duration: "duration", step: 0.1 };
-    const m = model([prompt, images, times]);
-    const inputs = { prompt: "x", seed: "", images: { images: ["a.png", "b.png"] } };
-    expect(payload(m, {}, "generate", { ...inputs, times: { images: [null, null] } })).toEqual({ prompt: "x", images: ["a.png", "b.png"] });
-    expect(payload(m, {}, "generate", { ...inputs, times: { images: [null, 2.5] } }).times).toEqual([null, 2.5]);
-  });
-
-  it("两排各发各的：关键帧和它的时间、参考图；没放图的那排发空的", () => {
-    const times = { ...base, id: "times", kind: "times" as const, label: "关键帧时间", pop: null, tasks: ["generate"],
-                    images: "images", duration: "duration", step: 0.1 };
-    const refs: ImagesParam = { ...images, id: "refs", order: 42 };
-    const m = model([prompt, images, times, refs]);
-    const sent = payload(m, {}, "generate", { prompt: "x", seed: "", images: { images: ["a.png"], refs: ["b.png", "c.png"] },
-                                              times: { images: [1.5] } });
-    expect(sent).toEqual({ prompt: "x", images: ["a.png"], times: [1.5], refs: ["b.png", "c.png"] });
-    expect(payload(m, {}, "generate", { prompt: "x", seed: "", images: { refs: ["b.png"] } }))
-      .toEqual({ prompt: "x", images: [], refs: ["b.png"] });
-  });
-});

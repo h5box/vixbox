@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 拖文件进来：整页压暗给反馈。落在输入卡片上当参考图（几排的进第一排还有空的，跟粘贴一样），
-// 落在别处加到作品库（图片、视频原样存一份）。查看器、编辑器、参数单开着时输入区被盖住，落哪儿都进作品库。
+// 落在别处加到作品库（图片原样存一份）。查看器、编辑器、参数单开着时输入区被盖住，落哪儿都进作品库。
 // dragenter / dragleave 会在子元素之间反复触发，用计数抵消，不然蒙层会闪
 import { Ban, FolderInput, ImageDown } from "@lucide/vue";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
       <div class="drop-card" :class="{ hot: !onCard }">
         <FolderInput :size="26" class="i" />
         <b>松开加到作品库</b>
-        <small>原样存一份 · 图片 PNG / JPEG / WebP、视频 MP4 / WebM</small>
+        <small>原样存一份 · PNG / JPEG / WebP</small>
       </div>
     </div>
     <div v-if="card" class="drop-cmp" :class="{ hot: onCard, bad: !lane }" :style="box">

@@ -57,7 +57,7 @@ onMounted(async () => {
 
 // 弹层或卡片菜单开着时点作品区：只把它收起来，这一下不再顺带点中底下的卡片
 // （手机上常常一下就进了查看器，或者点到了别的卡片）。输入条里的点击照常走；
-// [data-pop] 是弹层的开关和弹层本身（顶栏的引擎胶囊和下拉也是）
+// [data-pop] 是弹层的开关和弹层本身
 document.addEventListener("click", (e) => {
   if (!ui.pop && !ui.menu) return;
   if (ui.viewer || ui.editor || ui.sheet || ui.weights) return;

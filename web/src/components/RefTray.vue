@@ -1,13 +1,11 @@
 <script setup lang="ts">
-// 托盘（悬停 / 点那一摞浮出来）：一排一排（视频上面关键帧、下面参考图，图片模型就一排），每排拖动排序、移出、
-// 再加一张（「＋」永远在最后）；两排之间拖一下就换用途；参考图拖进描述插指代；点缩略图进查看器。
-// 关键帧：缩略图上写时间，点一张选中、下面改它的时间，再点才进查看器
+// 托盘（悬停 / 点那一摞浮出来）：一排一排（模型有几组输入图就几排），每排拖动排序、移出、
+// 再加一张（「＋」永远在最后）；两排之间拖一下就换用途；参考图拖进描述插指代；点缩略图进查看器
 import { Plus, X } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { thumbUrl } from "../lib/api";
 import { useComposer } from "../stores/composer";
 import { type RefLane, useTray } from "../stores/refs";
-import KeyframeTime from "./KeyframeTime.vue";
 
 const emit = defineEmits<{ pick: [lane: number] }>();
 const composer = useComposer();
@@ -71,17 +69,8 @@ function drop(e: DragEvent, l: RefLane) {
 }
 
 // 拖动排序、换排、拖进描述插指代都靠 HTML5 拖放，手机上用不了：查看器底部给按钮
-function view(l: RefLane, index: number) {
-  if (l.keyframes && index !== l.editing) {
-    l.editing = index;
-    return;
-  }
-  tray.view(l.lane, index);
-}
-
 function title(l: RefLane, index: number): string {
   const other = many.value ? `，拖到另一排换成${tray.active.find((o) => o !== l)?.what}` : "";
-  if (l.keyframes) return `${l.label(index)} · ${index === l.editing ? "点开看大图" : "点一下改它的时间"} · 拖动排序${other}`;
   const token = l.token(index);
   return `${l.items[index].name || l.what} · 点开看大图 · 拖动排序${token ? `，拖进描述插入 ${token}` : ""}${other}`;
 }
@@ -103,9 +92,9 @@ function marked(lane: number, i: number, count: number): Record<string, boolean>
          :class="{ 'drop-in': mark?.lane === l.lane && tray.dragging?.lane !== l.lane && !l.items.length }"
          @dragover="over($event, l.lane)" @dragleave="leave($event, l.lane)" @drop="drop($event, l)">
       <div v-for="(item, i) in l.items" :key="item.key" class="tray-it"
-           :class="{ sel: l.keyframes && l.editing === i, drag: tray.dragging?.lane === l.lane && tray.dragging.index === i,
+           :class="{ drag: tray.dragging?.lane === l.lane && tray.dragging.index === i,
                      uploading: item.uploading, ...marked(l.lane, i, l.items.length) }"
-           draggable="true" :title="title(l, i)" @click="view(l, i)" @dragstart="start($event, l, i)" @dragend="end">
+           draggable="true" :title="title(l, i)" @click="tray.view(l.lane, i)" @dragstart="start($event, l, i)" @dragend="end">
         <img :src="thumbUrl(item)" :alt="item.name" draggable="false" />
         <i v-if="item.uploading" class="upl"></i>
         <span class="tray-n">{{ l.label(i) }}</span>
@@ -114,7 +103,6 @@ function marked(lane: number, i: number, count: number): Record<string, boolean>
       <button v-if="l.items.length < l.cap" type="button" class="tray-add"
               :title="`再加一张${l.what}（拖进来 · 粘贴 · 点击选择）`" @click="emit('pick', l.lane)"><Plus :size="20" /></button>
     </div>
-    <KeyframeTime v-if="l.keyframes" :lane="l.lane" />
   </section>
   <p v-if="note" class="pop-note">{{ note }}</p>
 </template>

@@ -9,7 +9,7 @@ import {
 } from "../lib/params";
 import { load, save } from "../lib/storage";
 import type {
-  EditTask, Job, Model, ModelsPayload, PictureParam, Task, TimesParam, UploadInfo, Values,
+  EditTask, Job, Model, ModelsPayload, PictureParam, Task, UploadInfo, Values,
 } from "../types";
 import { useJobs } from "./jobs";
 import { LANES, useRefs, useTray } from "./refs";
@@ -23,7 +23,7 @@ export interface Edit {
   values: Values;
 }
 
-const PICKED_KINDS = new Set(["choice", "toggle", "slider", "lora"]);
+const PICKED_KINDS = new Set(["choice", "toggle", "slider"]);
 
 export function promptBox(): HTMLTextAreaElement | null {
   return document.getElementById("prompt") as HTMLTextAreaElement | null;
@@ -194,19 +194,15 @@ export const useComposer = defineStore("composer", () => {
     }
     busy.value = true;
     try {
-      // 托盘里每一排发给对应的输入图参数（视频：关键帧和它的时间、参考图）
+      // 托盘里每一排发给对应的输入图参数
       const images: Record<string, string[]> = {};
-      const times: Record<string, (number | null)[] | undefined> = {};
       for (const lane of task.value === "generate" ? useTray().active : []) {
-        if (!lane.param) continue;
-        images[lane.param.id] = await lane.ready();
-        times[lane.param.id] = lane.sentTimes();
+        if (lane.param) images[lane.param.id] = await lane.ready();
       }
       const job = await post<Job>("/api/jobs", {
         model: m.id,
         task: task.value,
-        values: payload(m, values.value, task.value,
-                        { prompt: text, seed: seed.value, images, times, extra: edit.value?.values }),
+        values: payload(m, values.value, task.value, { prompt: text, seed: seed.value, images, extra: edit.value?.values }),
         parent: edit.value?.parent ?? null,
       });
       if (!seedLocked.value) seed.value = "";
@@ -282,14 +278,10 @@ export const useComposer = defineStore("composer", () => {
       // 照原样跑不了的档说一声
       const off = m.params.filter((p) => p.kind === "choice" && p.id in job.values && values.value[p.id] !== job.values[p.id]);
       if (off.length) notes.push(`${off.map((p) => p.label).join("、")}没法照原样，换成了能用的档`);
-      // 用过的图一排一排放回托盘（有一排用了就整个照原样，没用的那排清空）；关键帧的时间也照原样钉回去
+      // 用过的图一排一排放回托盘（有一排用了就整个照原样，没用的那排清空）
       const rows = imagesParams(m, job.values, "generate").map((p) => ({ p, ids: (job.values[p.id] as string[] | undefined) ?? [] }));
       if (rows.some((r) => r.ids.length)) {
-        rows.forEach(({ p, ids }, lane) => {
-          const t = m.params.find((q): q is TimesParam => q.kind === "times" && q.images === p.id);
-          const times = t ? job.values[t.id] : null;
-          useRefs(lane).replace(ids, Array.isArray(times) ? times.map(Number) : null, t ? Number(job.values[t.duration]) : 0);
-        });
+        rows.forEach(({ ids }, lane) => useRefs(lane).replace(ids));
         const told = rows.filter((r) => r.ids.length).map((r) => `${r.ids.length} 张${r.p.slots.label}`);
         notes.push(`${told.join("、")}也带回来了`);
       }

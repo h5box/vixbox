@@ -2,10 +2,9 @@
 // 一个参数的控件，按参数类型渲染：常用胶囊的弹层、「高级」面板的一行（compact）、后处理参数单都用它
 import { Check } from "@lucide/vue";
 import { computed, onMounted, ref } from "vue";
-import { choiceSpec, type LoraValue, tierBlock } from "../lib/params";
+import { choiceSpec, tierBlock } from "../lib/params";
 import { useComposer } from "../stores/composer";
 import type { ChoiceParam, OptionSchema, Param, Values } from "../types";
-import LoraControl from "./LoraControl.vue";
 import SeedControl from "./SeedControl.vue";
 import SizeControl from "./SizeControl.vue";
 
@@ -29,7 +28,7 @@ function blocked(o: OptionSchema): string {
   if (!o.ready) return "未下载";
   return o.bare && composer.inputs ? "去掉参考图才能用" : "";
 }
-// 这档清晰度跑不了（超清 15 秒）：只置灰、不写字（手机上一排放不下），桌面悬停说一句
+// 这档清晰度跑不了：只置灰、不写字（手机上一排放不下），桌面悬停说一句
 function capped(o: OptionSchema): string {
   const tier = composer.model ? tierBlock(composer.model, props.values, o) : "";
   return tier && `${tier}档跑不了`;
@@ -110,6 +109,4 @@ function number(e: Event): number {
     </div>
     <p v-if="slider.warn" class="pop-note warn">{{ param.warn }}</p>
   </template>
-  <LoraControl v-else-if="param.kind === 'lora'" :param="param" :value="values[param.id] as LoraValue | null"
-               @set="(v) => emit('set', param.id, v)" />
 </template>

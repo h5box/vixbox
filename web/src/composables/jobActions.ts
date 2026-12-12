@@ -81,7 +81,7 @@ export function useJobActions() {
     const media = job.media[0];
     // 信息行（模型、参数、尺寸、种子、耗时，带图标）查看器按作品自己算，成品尺寸要等加载完才知道
     return {
-      job: job.id, url: media.url, kind: media.kind, title: job.prompt || job.name || job.model_label, bits: [],
+      job: job.id, url: media.url, title: job.prompt || job.name || job.model_label, bits: [],
       w: media.width, h: media.height, thumb: thumbUrl(media),
     };
   }
