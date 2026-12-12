@@ -26,13 +26,15 @@ describe("千问 2.1 Turbo 的参数", () => {
         expect(Math.min(w, h)).toBeGreaterThanOrEqual(256);
       }
     }
-    expect(size.resolve("1:1", "l")).toEqual([1312, 1312]);
+    expect(size.resolve("1:1", "s")).toEqual([512, 512]);
+    expect(size.resolve("16:9", "s")).toEqual([512, 288]);
+    expect(size.resolve("1:1", "l")).toEqual([1024, 1024]);
   });
 
   it("只给描述：补默认档，种子随机", () => {
     const v = validate(qwen, { prompt: " 一只狐狸 " }, "generate", env());
     expect(v.prompt).toBe("一只狐狸");
-    expect(v.size).toEqual({ aspect: "1:1", tier: "m", width: 1024, height: 1024 });
+    expect(v.size).toEqual({ aspect: "1:1", tier: "s", width: 512, height: 512 });
     expect(v.alpha).toBe(false);
     expect(v.images).toEqual([]);
     expect(v.seed).toMatch(/^\d+$/);
@@ -78,7 +80,7 @@ describe("千问 2.1 Turbo 的参数", () => {
     expect(summary(qwen, base, "generate")).toBe("1:1");
     const big = validate(qwen, { prompt: "x", size: { aspect: "16:9", tier: "l" }, alpha: true, images: ["a", "b"] },
       "generate", env());
-    expect(summary(qwen, big, "generate")).toBe("16:9 · 1312×736 · 透明 · 2 张参考图");
+    expect(summary(qwen, big, "generate")).toBe("16:9 · 1024×576 · 透明 · 2 张参考图");
     const edit = validate(qwen, { prompt: "x", source: "s", mask: "m" }, "inpaint", env());
     expect(summary(qwen, edit, "inpaint")).toBe("局部重绘");
   });

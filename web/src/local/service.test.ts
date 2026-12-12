@@ -49,11 +49,11 @@ describe("生成", () => {
     const done = service.job(job.id);
     expect(done.status).toBe("done");
     expect(done.media).toEqual([{ kind: "image", filename: `${job.id}_00001_.png`, subfolder: "",
-      url: `/media/${job.id}_00001_.png`, width: 1024, height: 576 }]);
+      url: `/media/${job.id}_00001_.png`, width: 512, height: 288 }]);
     expect(await files.get(`media/${job.id}_00001_.png`)).not.toBeNull();
     expect(await files.get(`thumbs/${job.id}_00001_.png`)).not.toBeNull();
     expect(await files.get(`previews/${job.id}`)).toBeNull();          // 跑完预览就删
-    expect(engine.requests[0]).toMatchObject({ kind: "generate", prompt: "一只狐狸", width: 1024, height: 576, seed: 42,
+    expect(engine.requests[0]).toMatchObject({ kind: "generate", prompt: "一只狐狸", width: 512, height: 288, seed: 42,
       refs: [], preview: true });
     const revs = events.filter(([e]) => e === "job").map(([, j]) => (j as Stored).rev);
     expect(revs).toEqual([...revs].sort((a, b) => a - b));
@@ -258,7 +258,7 @@ describe("放大与导入", () => {
     expect(job).toMatchObject({ parent: gen.id, kind: "post", summary: "×2" });
     await service.idle();
     expect((engine.requests[1] as UpscaleRequest).scale).toBe(2);
-    expect(service.job(job.id).media[0]).toMatchObject({ width: 1536, height: 1536 });
+    expect(service.job(job.id).media[0]).toMatchObject({ width: 1024, height: 1024 });
   });
 
   it("当参考图的作品太大先缩到 2048² 以内", async () => {

@@ -74,5 +74,6 @@ flowchart TB
   `test-backend-ops support -b WebGPU` 查覆盖（放大缺 LEAKY_RELU，已补丁）。
 - 12-13 03:00 h5box 的 `{type:'opfs'}` 挂载只在挂上时读一遍目录，页面后来写进 OPFS 的文件盒里看不到
   （`invalidate()` 对它无效）：权重组合变了 `local/box.ts` 重挂 /models。
-- 12-13 02:05 浏览器性能（5060 Ti）：512² 约 95 s、1024² 约 370 s；矩阵乘约 2 TFLOPS 是瓶颈（峰值 1/10）；
-  flash attention 更慢不开；DiT 4007 MiB 超预算，每步从 OPFS 重读。提速方向见设计 4.1，待用户定默认分辨率。
+- 12-13 02:05 浏览器性能（5060 Ti）：矩阵乘约 2 TFLOPS 是瓶颈（峰值 1/10），每步耗时跟像素数成正比；
+  flash attention 更慢不开；DiT 4007 MiB 超预算，每步从 OPFS 重读。各档耗时与提速方向见设计 4.1。
+- 12-13 07:05 用户定默认分辨率 512²（一张约 1 分 45 秒）；档位改成 快 512² / 标准 768² / 高清 1024²，去掉 1312²。

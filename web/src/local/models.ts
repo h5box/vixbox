@@ -35,10 +35,11 @@ export const IMAGE_ASPECTS: Record<string, [number, number]> = {
   "4:3": [1024, 768],
   "3:2": [1024, 672],
 };
+// 浏览器里每步耗时大致跟像素数走（设计 4.1），默认最小一档
 const IMAGE_TIERS: Tier[] = [
-  { id: "s", label: "小", scale: 0.75, note: "最快，试构图用" },
-  { id: "m", label: "标准", scale: 1, note: "默认" },
-  { id: "l", label: "大", scale: 1.3, note: "1:1 到 1312²，更慢、更吃显存" },
+  { id: "s", label: "快", scale: 0.5, note: "默认" },
+  { id: "m", label: "标准", scale: 0.75, note: "1:1 是 768²，耗时约默认的 2 倍" },
+  { id: "l", label: "高清", scale: 1, note: "1:1 是 1024²，耗时约默认的 4 倍" },
 ];
 
 /** 官方推荐的透明图写法：要不要透明由提示词决定，模型本身总出 RGBA */
@@ -73,7 +74,7 @@ const qwen: ModelDef = {
   params: [
     new Prompt({ id: "prompt", label: "描述", tasks: TASKS }),
     new Size({ id: "size", label: "比例", pop: "aspect", order: 5, aspects: IMAGE_ASPECTS, tiers: IMAGE_TIERS,
-      multiple: 32, defaultAspect: "1:1" }),
+      multiple: 32, defaultAspect: "1:1", defaultTier: "s" }),
     new Toggle({ id: "alpha", label: "透明背景", pop: "alpha", order: 20, chipOn: "透明", chipOff: "透明",
       note: "背景透明的 PNG：描述照常写主体，提示词由这里包好" }),
     new Images({ id: "images", label: "参考图", pop: "ref", order: 40,
