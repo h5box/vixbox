@@ -1,0 +1,134 @@
+diff --git a/src/ggml-webgpu/ggml-webgpu.cpp b/src/ggml-webgpu/ggml-webgpu.cpp
+index e1bf6d0..c0b8d0d 100644
+--- a/src/ggml-webgpu/ggml-webgpu.cpp
++++ b/src/ggml-webgpu/ggml-webgpu.cpp
+@@ -18,6 +18,7 @@
+ 
+ #include <atomic>
+ #include <cstdint>
++#include <cstdlib>
+ #include <cstring>
+ #ifdef GGML_WEBGPU_GPU_PROFILE
+ #    include <iomanip>
+@@ -682,7 +683,8 @@ static void ggml_backend_webgpu_buffer_memset(webgpu_global_context & ctx,
+                                               size_t                  size) {
+     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+ 
+-    const size_t max_bind_size = ctx->capabilities.limits.maxStorageBufferBindingSize;
++    const size_t max_bind_size =
++        static_cast<size_t>(std::min<uint64_t>(ctx->capabilities.limits.maxStorageBufferBindingSize, static_cast<uint64_t>(SIZE_MAX & ~size_t(255))));
+     const size_t max_wg_size   = ctx->capabilities.limits.maxComputeInvocationsPerWorkgroup;
+ 
+     while (size > 0) {
+@@ -4025,7 +4027,8 @@ static void ggml_backend_webgpu_buffer_set_tensor_n(ggml_backend_buffer_t
+                                                                 << ", " << (const void *) data << ", " << offsets
+                                                                 << ", " << sizes << ", " << n_tensors << ")");
+ 
+-    const size_t max_binding_size = ctx->capabilities.limits.maxStorageBufferBindingSize;
++    const size_t max_binding_size =
++        static_cast<size_t>(std::min<uint64_t>(ctx->capabilities.limits.maxStorageBufferBindingSize, static_cast<uint64_t>(SIZE_MAX & ~size_t(255))));
+     const size_t max_wg_per_dim   = ctx->capabilities.limits.maxComputeWorkgroupsPerDimension;
+ 
+     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+@@ -4350,7 +4353,7 @@ static size_t ggml_backend_webgpu_buffer_type_get_alignment(ggml_backend_buffer_
+ static size_t ggml_backend_webgpu_buffer_type_get_max_size(ggml_backend_buffer_type_t buft) {
+     ggml_backend_webgpu_device_context * dev_ctx =
+         static_cast<ggml_backend_webgpu_device_context *>(buft->device->context);
+-    return dev_ctx->webgpu_global_ctx->capabilities.limits.maxBufferSize;
++    return static_cast<size_t>(std::min<uint64_t>(dev_ctx->webgpu_global_ctx->capabilities.limits.maxBufferSize, static_cast<uint64_t>(SIZE_MAX & ~size_t(255))));
+ }
+ 
+ static size_t ggml_backend_webgpu_buffer_type_get_alloc_size(ggml_backend_buffer_type_t buft,
+@@ -4478,6 +4481,10 @@ static void ggml_backend_webgpu_device_get_memory(ggml_backend_dev_t dev, size_t
+     // TODO: for now, return maxBufferSize as both free and total memory
+     // Track https://github.com/gpuweb/gpuweb/issues/5505 for updates.
+     uint64_t                             max_buffer_size = ctx->webgpu_global_ctx->capabilities.limits.maxBufferSize;
++    // WebGPU cannot tell how much memory the device has: an embedder that knows (or lets its user say) sets it.
++    if (const char * mib = getenv("GGML_WEBGPU_MEMORY_MIB")) {
++        max_buffer_size = strtoull(mib, nullptr, 10) << 20;
++    }
+     // If we're on a 32-bit system, clamp to UINTPTR_MAX
+ #if UINTPTR_MAX < UINT64_MAX
+     uint64_t max_ptr_size = static_cast<uint64_t>(UINTPTR_MAX);
+@@ -4531,7 +4538,7 @@ static void ggml_webgpu_init_scatter_write_pipeline(webgpu_global_context & ctx)
+ static void ggml_backend_webgpu_request_adapter(wgpu::Instance & instance, wgpu::Adapter & adapter) {
+     wgpu::RequestAdapterOptions options = {};
+ 
+-#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
++#if !defined(__EMSCRIPTEN__) && !defined(__wasi__) && !defined(__wali__)
+     // TODO: track need for these toggles: https://issues.chromium.org/issues/42251215
+     const char * const          adapterEnabledToggles[] = { "vulkan_enable_f16_on_nvidia", "use_vulkan_memory_model" };
+     wgpu::DawnTogglesDescriptor adapterTogglesDesc;
+@@ -4560,7 +4567,7 @@ static void create_webgpu_device(ggml_backend_webgpu_reg_context * ctx) {
+     ctx->webgpu_global_ctx->adapter.GetLimits(&ctx->webgpu_global_ctx->capabilities.limits);
+ 
+     wgpu::AdapterInfo info{};
+-#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
++#if !defined(__EMSCRIPTEN__) && !defined(__wasi__) && !defined(__wali__)
+     wgpu::AdapterPropertiesSubgroupMatrixConfigs subgroup_matrix_configs{};
+     if (ctx->webgpu_global_ctx->adapter.HasFeature(wgpu::FeatureName::ChromiumExperimentalSubgroupMatrix)) {
+         info.nextInChain = &subgroup_matrix_configs;
+@@ -4577,7 +4584,7 @@ static void create_webgpu_device(ggml_backend_webgpu_reg_context * ctx) {
+         wgpu::WGSLLanguageFeatureName::Packed4x8IntegerDotProduct);
+ 
+     bool valid_subgroup_matrix_config = false;
+-#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
++#if !defined(__EMSCRIPTEN__) && !defined(__wasi__) && !defined(__wali__)
+     // Accept f16 subgroup matrix configurations (square or non-square).
+     // NVIDIA GPUs typically report square configs (e.g. 16x16x16),
+     // while Intel Xe2 GPUs report non-square configs (e.g. 8x16x16).
+@@ -4605,7 +4612,7 @@ static void create_webgpu_device(ggml_backend_webgpu_reg_context * ctx) {
+     // Initialize device
+     std::vector<wgpu::FeatureName> required_features       = { wgpu::FeatureName::ShaderF16 };
+ 
+-#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
++#if !defined(__EMSCRIPTEN__) && !defined(__wasi__) && !defined(__wali__)
+     required_features.push_back(wgpu::FeatureName::ImplicitDeviceSynchronization);
+     if (ctx->webgpu_global_ctx->capabilities.supports_subgroup_matrix) {
+         required_features.push_back(wgpu::FeatureName::ChromiumExperimentalSubgroupMatrix);
+@@ -4641,7 +4648,7 @@ static void create_webgpu_device(ggml_backend_webgpu_reg_context * ctx) {
+                        std::string(message).c_str());
+         });
+ 
+-#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
++#if !defined(__EMSCRIPTEN__) && !defined(__wasi__) && !defined(__wali__)
+     // Enable Dawn-specific toggles to increase native performance
+     // TODO: Maybe WebGPU needs a "fast" mode where you can request compilers skip adding checks like these,
+     //       only for native performance?
+@@ -5325,7 +5332,7 @@ ggml_backend_reg_t ggml_backend_webgpu_reg() {
+     instance_descriptor.requiredFeatures                     = instance_features.data();
+     instance_descriptor.requiredFeatureCount                 = instance_features.size();
+ 
+-#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
++#if !defined(__EMSCRIPTEN__) && !defined(__wasi__) && !defined(__wali__)
+     const char * const          instanceEnabledToggles[] = { "allow_unsafe_apis" };
+     wgpu::DawnTogglesDescriptor instanceTogglesDesc;
+     instanceTogglesDesc.enabledToggles     = instanceEnabledToggles;
+@@ -5345,11 +5352,13 @@ ggml_backend_reg_t ggml_backend_webgpu_reg() {
+ 
+     // WebGPU backend requires f16 support and, on native, implicit device synchronization.
+     if (adapter != nullptr && adapter.HasFeature(wgpu::FeatureName::ShaderF16)
+-#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
++#if !defined(__EMSCRIPTEN__) && !defined(__wasi__) && !defined(__wali__)
+         && adapter.HasFeature(wgpu::FeatureName::ImplicitDeviceSynchronization)
+ #endif
+     ) {
+         ctx->device_count = 1;
++    } else if (adapter != nullptr) {
++        GGML_LOG_WARN("ggml_webgpu: adapter lacks required 'shader-f16' feature; falling back to CPU\n");
+     }
+ 
+     return &reg;
+diff --git a/src/ggml.c b/src/ggml.c
+index d2e77fe..0a5407a 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -79,7 +79,7 @@ uint64_t ggml_graph_next_uid(void) {
+ #endif // defined(_MSC_VER) && !defined(__clang__)
+ #endif // defined(__AVX512BF16__)
+ 
+-#if defined(__linux__) || \
++#if (defined(__linux__) && !defined(__wali__)) || \
+     defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || \
+     (defined(__APPLE__) && !TARGET_OS_TV && !TARGET_OS_WATCH)
+ 

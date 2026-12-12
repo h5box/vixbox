@@ -1,0 +1,3 @@
+[submodule "h5box"]
+	path = h5box
+	url = https://github.com/h5box/h5box.git

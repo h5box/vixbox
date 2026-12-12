@@ -1,0 +1,86 @@
+{
+  "dit-ad-q4k": {
+    "repo": "AtomicChat/Qwen-Image-2.1-Turbo-GGUF",
+    "file": "Qwen-Image-2.1-Turbo-AD-Q4_K.gguf",
+    "rev": "cbcb9ff83b17e1eeef693479a8d34cea355a0ee4",
+    "size": 4201694944,
+    "sha256": "4bb73c53cbe284bbd6d69b9fdc59539c531f0389dd2aa567663d777f8130bc59"
+  },
+  "te-q4km": {
+    "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+    "file": "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+    "rev": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+    "size": 5027784800,
+    "sha256": "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2"
+  },
+  "mmproj-q8": {
+    "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+    "file": "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+    "rev": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+    "size": 752289728,
+    "sha256": "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd"
+  },
+  "vae-texfix": {
+    "repo": "madebyollin/texture-fix-vae-for-qwen-image-2.1",
+    "file": "texture_fix_vae_for_qwen_image_2.1_bf16.safetensors",
+    "rev": "9a10df811f183323e4e94d255c18add1924ce340",
+    "size": 675509688,
+    "sha256": "36f56608b02077a50a08ea3dbcdb88351298ceba49948f41f9f87186378e6908"
+  },
+  "tae": {
+    "repo": "madebyollin/taeqi2_1",
+    "file": "taeqi2_1.safetensors",
+    "rev": "5d62f11fee0068b4df7bd699ddab685e32174010",
+    "size": 30591264,
+    "sha256": "6578b31cc5e336233a2c842eba61b56425bbcac97c7088705f7c7db93291887e"
+  },
+  "dit-q8": {
+    "repo": "AtomicChat/Qwen-Image-2.1-Turbo-GGUF",
+    "file": "Qwen-Image-2.1-Turbo-Q8_0.gguf",
+    "rev": "cbcb9ff83b17e1eeef693479a8d34cea355a0ee4",
+    "size": 7591577312,
+    "sha256": "8d74ae0be534df394ea2d29f04b77f879318c9e0df20a3e208e6bedbf89b4159"
+  },
+  "te-q8": {
+    "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+    "file": "Qwen3VL-8B-Instruct-Q8_0.gguf",
+    "rev": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+    "size": 8709519456,
+    "sha256": "0d264b3941185d00a74f75c4245521dae088ff1efc90ab8d1754e83f5844adb0"
+  },
+  "dit-unsloth-q4km": {
+    "repo": "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+    "file": "qwen-image-2.1-turbo-Q4_K_M.gguf",
+    "rev": "bd53e520a64472adaff780da0b2f2d7eb1605e30",
+    "size": 4199565120,
+    "sha256": "8940e8b522af886e0c0f5afddf720e82dd223cb9a43580b5f61c4d740452ac20"
+  },
+  "te-iq4xs": {
+    "repo": "unsloth/Qwen3-VL-8B-Instruct-GGUF",
+    "file": "Qwen3-VL-8B-Instruct-IQ4_XS.gguf",
+    "rev": "b93a7ee713758252c555be4210c00540df954dc2",
+    "size": 4581288800,
+    "sha256": "2b1d61aff9f0ffd41c02d97346e98f592e78cb963c1c6256052131278a2fec51"
+  },
+  "te-q3km": {
+    "repo": "unsloth/Qwen3-VL-8B-Instruct-GGUF",
+    "file": "Qwen3-VL-8B-Instruct-Q3_K_M.gguf",
+    "rev": "b93a7ee713758252c555be4210c00540df954dc2",
+    "size": 4124162912,
+    "sha256": "44d2eb1ed1e96f8848a9b18c732a9e34467ea7110003c475c7b495174fb18c4c"
+  },
+  "te-darrell-q4km": {
+    "repo": "darrellbest/Qwen-Image-2.1-Text-Encoder-GGUF",
+    "file": "Qwen-Image-2.1-Text-Encoder-Q4_K_M.gguf",
+    "rev": "c2e2c51cdca88d6fad39f1a89d6289b54aa40211",
+    "size": 5668596064,
+    "sha256": "eb04cad11487f687ca14d413f8d7a7a192221a026edf03bc7d0e66d9db36fe9e"
+  },
+  "dit-unsloth-q3kxl": {
+    "repo": "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+    "file": "qwen-image-2.1-turbo-Q3_K_XL.gguf",
+    "rev": "bd53e520a64472adaff780da0b2f2d7eb1605e30",
+    "size": 3612493632,
+    "sha256": "b0a97d37640a2dc0d8205cd357464c550be96c81830d3ca296b5490b40593b42"
+  }
+}
