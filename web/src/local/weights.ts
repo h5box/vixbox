@@ -4,8 +4,8 @@ import type { WeightKey } from "./models";
 
 export const DIRECTORY = "models";
 
-/** 下了能干什么：出图必需的、改图才要的、只是看采样预览的 */
-export type WeightUse = "出图" | "改图" | "预览";
+/** 下了能干什么：出图必需的、改图才要的、放大才要的、只是看采样预览的 */
+export type WeightUse = "出图" | "改图" | "放大" | "预览";
 
 export interface WeightFile {
   key: WeightKey;
@@ -21,7 +21,7 @@ export interface WeightFile {
 const hf = (repo: string, rev: string, file: string) => `https://huggingface.co/${repo}/resolve/${rev}/${file}`;
 
 // 选型见 docs/2026-12/设计.md 第 3.1 节；文本编码器是 unsloth IQ4_XS 去掉 output.weight 的重打包
-// （models/strip_gguf.py），待传 HF
+// （models/strip_gguf.py），放大是 RealESRGAN_x4plus 转的 f16 safetensors，这两个待传 HF
 export const MANIFEST: WeightFile[] = [
   { key: "dit", use: "出图", label: "主模型（Turbo，Q4_K）", file: "Qwen-Image-2.1-Turbo-AD-Q4_K.gguf", size: 4201694944,
     sha256: "4bb73c53cbe284bbd6d69b9fdc59539c531f0389dd2aa567663d777f8130bc59",
@@ -42,6 +42,8 @@ export const MANIFEST: WeightFile[] = [
     sha256: "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd",
     url: hf("Qwen/Qwen3-VL-8B-Instruct-GGUF", "f982a07559d4a2f6c8744d840bf6fccab30eea96", "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf"),
     license: "Apache-2.0" },
+  { key: "upscaler", use: "放大", label: "放大（RealESRGAN x4plus）", file: "RealESRGAN_x4plus-f16.safetensors", size: 33461622,
+    sha256: "c861d1daff1890b23cf8ad967a6dacfbb80df17beb755d9b60246c22f79d45b2", url: null, license: "BSD-3-Clause" },
 ];
 
 export interface WeightStatus {

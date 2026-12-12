@@ -1,0 +1,49 @@
+--- a/src/ggml-webgpu/ggml-webgpu.cpp
++++ b/src/ggml-webgpu/ggml-webgpu.cpp
+@@ -2402,6 +2402,8 @@
+         float clamp_max = ggml_get_op_params_f32(dst, 1);
+         params.push_back(ggml_webgpu_u32_from_f32(clamp_min));
+         params.push_back(ggml_webgpu_u32_from_f32(clamp_max));
++    } else if (dst->op == GGML_OP_LEAKY_RELU) {
++        params.push_back(ggml_webgpu_u32_from_f32(ggml_get_op_params_f32(dst, 0)));
+     } else if (dst->op == GGML_OP_FILL) {
+         float fill_val = ggml_get_op_params_f32(dst, 0);
+         params.push_back(ggml_webgpu_u32_from_f32(fill_val));
+@@ -3603,6 +3605,7 @@
+             return ggml_webgpu_soft_max(ctx, src0, src1, src2, node);
+         case GGML_OP_UNARY:
+         case GGML_OP_CLAMP:
++        case GGML_OP_LEAKY_RELU:
+         case GGML_OP_FILL:
+         case GGML_OP_LOG:
+         case GGML_OP_SQR:
+@@ -5153,6 +5156,7 @@
+             }
+             break;
+         case GGML_OP_CLAMP:
++        case GGML_OP_LEAKY_RELU:
+             supports_op = (op->type == GGML_TYPE_F32 || op->type == GGML_TYPE_F16) && (src0->type == op->type);
+             break;
+         case GGML_OP_FILL:
+--- a/src/ggml-webgpu/wgsl-shaders/unary.wgsl
++++ b/src/ggml-webgpu/wgsl-shaders/unary.wgsl
+@@ -38,6 +38,9 @@
+ #ifdef FILL
+     fill_val: f32,
+ #endif
++#ifdef LEAKY_RELU
++    negative_slope: f32,
++#endif
+ #ifdef XIELU
+     alpha_n: f32,
+     alpha_p: f32,
+@@ -134,6 +137,9 @@
+ #ifdef FILL
+     let res = TYPE(params.fill_val);
+ #endif
++#ifdef LEAKY_RELU
++    let res = select(TYPE(params.negative_slope) * src[params.offset_src + src_idx], src[params.offset_src + src_idx], src[params.offset_src + src_idx] > 0.0);
++#endif
+ #ifdef HARDSWISH
+     let res = src[params.offset_src + src_idx] * min(1.0, max(0.0, (src[params.offset_src + src_idx] + 3.0) / 6.0));
+ #endif
