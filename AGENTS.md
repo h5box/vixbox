@@ -6,7 +6,8 @@
 - 上游：`h5box/h5box`（浏览器里的 Linux 兼容内核，WebGPU 经 libwebgpu → GPU Worker）；
   引擎 `leejet/stable-diffusion.cpp`（钉 `571e42fb`，ggml 钉 `leejet/ggml` `5db9ef67`）。
 - 技术栈：前端 Vue 3 + TS + Vite + Pinia（待搬）；引擎经 h5box 的 wali 工具链编成 wasm；权重 GGUF。
-- 现状：P0 进行中——原生 CUDA 基线已出图，wasm 首编在跑；分期与验收见 `docs/2026-12/设计.md` 第 5 节。
+- 现状：P0 进行中——原生 CUDA 基线已出图；浏览器（真显卡 Chrome）512² 出图与原生一致（PSNR 44 dB）；
+  分期与验收见 `docs/2026-12/设计.md` 第 5 节。
 - 工作站 `wsl-123`（ssh 工具）：一切在 `~/vixbox/` 下——`repo/`（本仓库的同步副本，h5box 在
   `repo/h5box`）、`models/`、`build/cuda/`、`cuda/`（解开的 CUDA 12.8，没装进系统）、`py/`（度量用 venv）、
   `out/`、`logs/`、`.secret/hf_token`（600）。代码只从这里同步过去，不在工作站上改。
@@ -16,13 +17,16 @@
     基线 `python3 -I repo/engine/native/baseline.py build/cuda/bin/sd-cli models out/<目录> [组合]`
     （先设 `LD_LIBRARY_PATH=$HOME/vixbox/cuda/root/usr/local/cuda-12.8/lib64:/usr/lib/wsl/lib`）
   - 权重：`python3 -I repo/models/hf.py get repo/models/candidates.json models [名字]`（断点续传、核 SHA-256）
+  - 浏览器：`sh engine/browser/build-h5box.sh`（h5box dist 加补丁）→ `node repo/engine/browser/serve.mjs
+    repo/out/sd/prep web-models 8390` → Windows `node.exe drive.mjs <地址> <Chrome 目录> <输出> <用例>`
 
 ## 项目目录树
 ```text
 vixbox/
 ├── docs/2026-12/   设计.md：范围、架构、权重候选、风险、分期、许可
-├── engine/         build-sd.sh（sd.cpp → sd-cli/sd-server.wasm）、patches/（对 ggml、sd.cpp 的补丁）、
-│                   native/（原生 CUDA 构建与基线，只作对照）。禁：改 h5box 源码（通用问题回上游）
+├── engine/         build-sd.sh（sd.cpp → sd-cli/sd-server.wasm）、patches/（对 ggml、sd.cpp、h5box 的补丁）、
+│                   browser/（冒烟页与驱动）、native/（原生 CUDA 构建与基线，只作对照）。
+│                   禁：直接改 h5box 子模块；它的修复只作 patches/h5box-*.patch，报上游、合入后删
 ├── models/         candidates.json（来源、修订、大小、SHA-256）、hf.py（钉版本、下载）、strip_gguf.py。
 │                   禁：权重文件入库
 ├── web/            （待建）前端，搬自 imagine/web；src/local/ 是浏览器里的本地服务，替代 FastAPI
@@ -59,7 +63,13 @@ flowchart TB
   编码器（sd.cpp 不支持、按原版训的），待 P0 实测再定。
 - 12-12 21:36 HF 令牌（细粒度，只对个人账号 skskk）存工作站 `.secret/hf_token`；账号尚无组织，上传前问清放哪。
 - 12-12 21:52 原生基线（5060 Ti 16GB，AD-Q4_K + 官方 TE Q4_K_M，1024²）：编码 2.2 s、8 步 14.4 s、VAE 解码
-  5.6 s；中英文字都对。VAE 解码计算缓冲 4.6 GB——浏览器要分块或用 TAE。TE 文件 399 个张量只用 397 个
-  （output.weight / output_norm 不加载），去掉省约 490 MiB。
-- 12-12 21:58 这台 Windows Chrome 158 的 WebGPU 报 maxBufferSize 2 GiB（h5box bench 结果），ggml-webgpu 拿它当显存
-  上报：补丁加 `GGML_WEBGPU_MEMORY_MIB` 由页面给；wasm32 的 size_t 记账最多约 4 GiB，待实测影响。
+  5.6 s；中英文字都对。VAE 解码计算缓冲 4.6 GB——浏览器要分块或用 TAE。TE 的 output.weight 不加载，去掉省约
+  490 MiB；output_norm 也不用，但 sd.cpp 校验它在，得留。
+- 12-12 21:58 这台 Windows Chrome 158 的 WebGPU 报 maxBufferSize 2 GiB（h5box bench），ggml-webgpu 拿它当显存
+  上报：补丁加 `GGML_WEBGPU_MEMORY_MIB` 由页面给（现用 4095）。wasm32 的 size_t 记账过 4 GiB 会回绕（TE 显示成
+  206 MiB），能跑；对驻留规划的影响待查。
+- 12-12 23:40 浏览器灰图根因：h5box 内核登记的 ring 只增不减（上限 256），sd.cpp 每次 load_tensors 新开线程，
+  第 2～3 步起新线程 ring 被拒，其 WebGPU 写入被静默丢弃，权重全 0。修复见 patches/h5box-ring-close.patch
+  （带单测），待报上游。查法：逐段权重哈希对原生，再按张量追最后一次上传。
+- 12-12 23:45 WebGPU 不需要 Vulkan 那样的 F32 精度（512² 加不加 PSNR 无差，无 NaN）；日后黑图/NaN 先查 FF 下投影、
+  to_out 的 f16 溢出。浏览器 512² 8 步约 90 s（编码 8 s，每步约 10 s），1024² 每步约 40 s，matmul 受算力限制。
