@@ -155,7 +155,9 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t
 //   Σ (d·sc·q − dmin·mn)·b ≈ d·sc·d8·Σ q·q8 − dmin·mn·Σ b。
 // 整数累加器初值是 0x4B400000（f32 的 1.5·2^23）：点积和在 ±2^22 内，按位当 f32 读再减 1.5·2^23 即得，省掉整数转浮点。
 // 各工作组在核里自己量化激活要慢一倍（重复量化、寄存器多），所以分两遍。ggml 补丁里的 mul_mat_q8_tile.wgsl 是同一做法。
-const dp4aTile = ({ rm = 2, rn = 1, wm = 8, wn = 16 } = {}) => {
+// q81：激活按 ggml 的 q8_1 存（每 32 个 k 一块 9 个 u32：f16 d 与 s，再 8 个 int8×4）；q81 为 'block' 时每线程读
+// 一整块（ggml 补丁现在的读法），为 'word' 时相邻线程读相邻的字再分拣（合并访存）。
+const dp4aTile = ({ rm = 2, rn = 1, wm = 8, wn = 16, q81 = '' } = {}) => {
   const bm = wm * 4 * rm, bn = wn * 4 * rn, threads = wm * wn;
   // 每线程管几个（行, 半段）、（列, 子块）、（列, 第几个 vec4）；除不尽时多出来的线程跳过
   const aPer = Math.ceil((bm * 2) / threads), bPer = Math.ceil((bn * 2) / threads), qPer = Math.ceil((bn * 4) / threads);
@@ -194,13 +196,29 @@ const dp4aTile = ({ rm = 2, rn = 1, wm = 8, wn = 16 } = {}) => {
       ${[0, 1, 2, 3].map((i) => `QA[(h * 4u + ${i}u) * (BM / 4u) + r / 4u][r % 4u] = hq${s}[${i}] & 0x0F0F0F0Fu; QA[(8u + h * 4u + ${i}u) * (BM / 4u) + r / 4u][r % 4u] = (hq${s}[${i}] >> 4u) & 0x0F0F0F0Fu;`).join(' ')} } }`);
   }
   // 激活：每列每 64 个 k 是 4 个 vec4<u32>（u % 4 是第几个），尺度每列两个 vec2
-  for (let s = 0; s < qPer; s++) {
+  if (q81 === 'block') for (let s = 0; s < bPer; s++) {
+    regs.push(`var gw${s}: array<u32, 9>;`);
+    const nh = `let u = t + ${s}u * T; let n = u / 2u; let h = u % 2u;`;
+    loadB.push(`{ ${nh} ${bIf} { let w = ((on + n) * (p.k / 32u) + k0 / 32u + h) * 9u; for (var i = 0u; i < 9u; i++) { gw${s}[i] = QW[w + i]; } } }`);
+    putB.push(`{ ${nh} ${bIf} { let f = unpack2x16float(gw${s}[0]); DB[h * (BN / 4u) + n / 4u][n % 4u] = f.x; SBS[h * (BN / 4u) + n / 4u][n % 4u] = f.y;
+      for (var i = 0u; i < 8u; i++) { QB[(h * 8u + i) * (BN / 4u) + n / 4u][n % 4u] = gw${s}[i + 1u]; } } }`);
+  }
+  const wPer = Math.ceil((bn * 18) / threads);
+  if (q81 === 'word') for (let s = 0; s < wPer; s++) {
+    regs.push(`var gv${s}: u32;`);
+    const nw = `let u = t + ${s}u * T; let n = u / 18u; let o = u % 18u;`;
+    loadB.push(`{ ${nw} ${guard(bn * 18)} { gv${s} = QW[((on + n) * (p.k / 32u) + k0 / 32u) * 9u + o]; } }`);
+    putB.push(`{ ${nw} ${guard(bn * 18)} { let h = o / 9u; let j = o % 9u;
+      if (j == 0u) { let f = unpack2x16float(gv${s}); DB[h * (BN / 4u) + n / 4u][n % 4u] = f.x; SBS[h * (BN / 4u) + n / 4u][n % 4u] = f.y; }
+      else { QB[(h * 8u + j - 1u) * (BN / 4u) + n / 4u][n % 4u] = gv${s}; } } }`);
+  }
+  for (let s = 0; !q81 && s < qPer; s++) {
     regs.push(`var gq${s}: vec4<u32>;`);
     const nq = `let u = t + ${s}u * T; let n = u / 4u; let q = u % 4u;`;
     loadB.push(`{ ${nq} ${qIf} { gq${s} = QG[(on + n) * (p.k / 16u) + k0 / 16u + q]; } }`);
     putB.push(`{ ${nq} ${qIf} { ${[0, 1, 2, 3].map((c) => `QB[((q / 2u) * 8u + (q % 2u) * 4u + ${c}u) * (BN / 4u) + n / 4u][n % 4u] = gq${s}[${c}];`).join(' ')} } }`);
   }
-  for (let s = 0; s < bPer; s++) {
+  for (let s = 0; !q81 && s < bPer; s++) {
     regs.push(`var gs${s}: vec2<f32>;`);
     const nh = `let u = t + ${s}u * T; let n = u / 2u; let h = u % 2u;`;
     loadB.push(`{ ${nh} ${bIf} { gs${s} = QS[(on + n) * (p.k / 32u) + k0 / 32u + h]; } }`);
@@ -221,14 +239,14 @@ const dp4aTile = ({ rm = 2, rn = 1, wm = 8, wn = 16 } = {}) => {
     workgroupBarrier();
   }`;
   return {
-    name: `dp4a-${bm}x${bn}-r${rm}x${rn}`, bm, bn, threads, q4k: true,
-    pre: { code: QUANT_Q8, per: 32 * 256 },
+    name: `dp4a-${bm}x${bn}-r${rm}x${rn}${q81 ? `-q81-${q81}` : ''}`, bm, bn, threads, q4k: true,
+    pre: { code: q81 ? QUANT_Q8_1 : QUANT_Q8, per: 32 * 256, q81: !!q81 },
     code: /* wgsl */ `
 requires packed_4x8_integer_dot_product;
 struct P { m: u32, n: u32, k: u32 }
 @group(0) @binding(0) var<storage, read> A4: array<vec4<u32>>;
-@group(0) @binding(1) var<storage, read> QG: array<vec4<u32>>;
-@group(0) @binding(4) var<storage, read> QS: array<vec2<f32>>;
+${q81 ? '@group(0) @binding(1) var<storage, read> QW: array<u32>;' : `@group(0) @binding(1) var<storage, read> QG: array<vec4<u32>>;
+@group(0) @binding(4) var<storage, read> QS: array<vec2<f32>>;`}
 @group(0) @binding(2) var<storage, read_write> C4: array<vec4<f32>>;
 @group(0) @binding(3) var<uniform> p: P;
 fn sbyte(w0: u32, w1: u32, w2: u32, i: u32) -> u32 {
@@ -280,6 +298,26 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   QS[g] = vec2<f32>(amax / 127.0, (sum.x + sum.y) + (sum.z + sum.w));
 }`;
 
+// 同上，写成 ggml 的 q8_1 块：f16 d 与 s = d·Σq，再 8 个 int8×4。
+const QUANT_Q8_1 = QUANT_Q8.replace(/@group\(0\) @binding\(1\)[^]*$/, `@group(0) @binding(1) var<storage, read_write> QW: array<u32>;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let g = gid.x;
+  var v: array<vec4<f32>, 8>;
+  var mx = vec4<f32>(0.0);
+  for (var i = 0u; i < 8u; i++) { v[i] = B4[g * 8u + i]; mx = max(mx, abs(v[i])); }
+  let amax = max(max(mx.x, mx.y), max(mx.z, mx.w));
+  let d = amax / 127.0;
+  let id = select(0.0, 127.0 / amax, amax > 0.0);
+  var qsum = 0i;
+  for (var i = 0u; i < 8u; i++) {
+    let w = pack4xI8(bitcast<vec4<i32>>(fma(v[i], vec4<f32>(id), vec4<f32>(12582912.0))));
+    QW[g * 9u + 1u + i] = w;
+    qsum += dot4I8Packed(w, 0x01010101u);
+  }
+  QW[g * 9u] = pack2x16float(vec2<f32>(d, d * f32(qsum)));
+}`);
+
 // ggml-webgpu 补丁里的 mul_mat_big_tile.wgsl，按类型展开到 wgsl/ 下（wgsl-gen.sh 生成）；绑定与参数照 ggml 的 MulMatParams，
 // 自带 m、n 越界保护，所以形状可以不是 128 的倍数。
 const fileKernel = async (type) => ({
@@ -300,6 +338,8 @@ const KERNELS = {
   'q4k-r4x2': () => bigTile({ q4k: true, rm: 4, rn: 2, wm: 8, wn: 16, bk: 8 }),
   'q4k-dp4a': () => dp4aTile(),
   'q4k-dp4a-128x64': () => dp4aTile({ wm: 16 }),
+  'q4k-dp4a-q81-block': () => dp4aTile({ q81: 'block' }),
+  'q4k-dp4a-q81-word': () => dp4aTile({ q81: 'word' }),
   'tile-f16': () => fileKernel('F16'),
   'tile-bf16': () => fileKernel('BF16'),
   'tile-q4k': () => fileKernel('Q4_K'),
@@ -416,11 +456,18 @@ async function run() {
         const bind = (p, bufs) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: bufs.map((buffer, binding) => ({ binding, resource: { buffer } })) });
         let bg, pre;
         if (kdef.pre) {
-          const qg = device.createBuffer({ size: N * K, usage: GPUBufferUsage.STORAGE });
-          const qs = device.createBuffer({ size: (N * K) / 4, usage: GPUBufferUsage.STORAGE });
           const qpipe = await device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: kdef.pre.code }), entryPoint: 'main' } });
-          pre = { pipe: qpipe, bg: bind(qpipe, [gb, qg, qs]), groups: (N * K) / kdef.pre.per };
-          bg = bind(pipe, [ga0, qg, gc, gp, qs]);
+          const groups = (N * K) / kdef.pre.per;
+          if (kdef.pre.q81) {   // q8_1 块：每 32 个 k 9 个字（f16 d、s 与 8 个 int8×4）
+            const qw = device.createBuffer({ size: (N * K / 32) * 36, usage: GPUBufferUsage.STORAGE });
+            pre = { pipe: qpipe, bg: bind(qpipe, [gb, qw]), groups };
+            bg = bind(pipe, [ga0, qw, gc, gp]);
+          } else {
+            const qg = device.createBuffer({ size: N * K, usage: GPUBufferUsage.STORAGE });
+            const qs = device.createBuffer({ size: (N * K) / 4, usage: GPUBufferUsage.STORAGE });
+            pre = { pipe: qpipe, bg: bind(qpipe, [gb, qg, qs]), groups };
+            bg = bind(pipe, [ga0, qg, gc, gp, qs]);
+          }
         } else bg = bind(pipe, [ga0, gb, gc, kdef.ggml ? ggmlParams(kdef.src0) : gp]);
         const err = await device.popErrorScope();
         if (err) throw new Error(err.message);

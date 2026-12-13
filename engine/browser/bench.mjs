@@ -12,6 +12,9 @@ const ctx = await chromium.launchPersistentContext(profile, { channel: 'chrome',
 const page = ctx.pages()[0] ?? (await ctx.newPage());
 page.on('console', (m) => console.log(`[page] ${m.text()}`));
 page.on('pageerror', (e) => console.log(`[pageerror] ${e.message}`));
+// 改了 gemm.js、wgsl/ 后要读到新的：静态服务不发 Cache-Control，Chrome 会按修改时间启发式缓存几分钟；
+// 开了路由 Playwright 就不用 HTTP 缓存
+await ctx.route('**/*', (route) => route.continue());
 try {
   await page.goto(url);
   await page.waitForFunction(() => window.result, null, { timeout: 60_000 });
