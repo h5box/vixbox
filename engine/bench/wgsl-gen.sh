@@ -22,6 +22,6 @@ CPP
 c++ -std=c++17 -O1 -I"$ggml/src/ggml-webgpu" "$tmp/pp.cpp" -o "$tmp/pp"
 mkdir -p "$here/wgsl"
 for t in F16 BF16 Q4_K Q5_K; do
-  "$tmp/pp" "$ggml/src/ggml-webgpu/wgsl-shaders/mul_mat_big_tile.wgsl" "SRC0_$t" >"$here/wgsl/big-$t.wgsl"
+  "$tmp/pp" "$ggml/src/ggml-webgpu/wgsl-shaders/mul_mat_big_tile.wgsl" "SRC0_$t" SRC1_F32 >"$here/wgsl/big-$t.wgsl"
 done
 echo "$here/wgsl"

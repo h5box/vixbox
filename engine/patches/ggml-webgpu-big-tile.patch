@@ -1,5 +1,5 @@
 diff --git a/src/ggml-webgpu/ggml-webgpu-shader-lib.hpp b/src/ggml-webgpu/ggml-webgpu-shader-lib.hpp
-index 8c3366b..f745414 100644
+index 8c3366b..d44b6f7 100644
 --- a/src/ggml-webgpu/ggml-webgpu-shader-lib.hpp
 +++ b/src/ggml-webgpu/ggml-webgpu-shader-lib.hpp
 @@ -60,6 +60,14 @@
@@ -21,23 +21,28 @@ index 8c3366b..f745414 100644
          mul_mat_vec_pipelines;   // fast mat-vec (n==1)
      std::unordered_map<ggml_webgpu_mul_mat_pipeline_key, webgpu_pipeline, ggml_webgpu_mul_mat_pipeline_key_hash>
          mul_mat_fast_pipelines;  // fast mat-mat (reg-tile or subgroup)
-+    std::unordered_map<int, webgpu_pipeline> mul_mat_big_tile_pipelines;  // mat-mat for large n, by src0 type
++    std::unordered_map<int, webgpu_pipeline> mul_mat_big_tile_pipelines;  // mat-mat for large n, by src types
      std::unordered_map<ggml_webgpu_quantize_q8_pipeline_key, webgpu_pipeline, ggml_webgpu_quantize_q8_pipeline_key_hash>
          quantize_q8_pipelines;
      std::unordered_map<ggml_webgpu_mul_mat_id_gather_pipeline_key,
-@@ -2461,6 +2470,31 @@ class ggml_webgpu_shader_lib {
+@@ -2461,6 +2470,37 @@ class ggml_webgpu_shader_lib {
          return mul_mat_fast_pipelines[key];
      }
  
 +    // 128x128 tiles (mul_mat_big_tile.wgsl); ggml_webgpu_mul_mat_big_tile_ok says when it applies.
 +    webgpu_pipeline get_mul_mat_big_tile_pipeline(const ggml_webgpu_shader_lib_context & context) {
-+        auto it = mul_mat_big_tile_pipelines.find(context.src0->type);
++        const int key = context.src0->type * GGML_TYPE_COUNT + context.src1->type;
++        auto      it  = mul_mat_big_tile_pipelines.find(key);
 +        if (it != mul_mat_big_tile_pipelines.end()) {
 +            return it->second;
 +        }
-+        std::string type_upper = ggml_type_name(context.src0->type);
-+        std::transform(type_upper.begin(), type_upper.end(), type_upper.begin(), ::toupper);
-+        auto processed = preprocessor.preprocess(wgsl_mul_mat_big_tile, { "SRC0_" + type_upper });
++        auto upper = [](const ggml_tensor * t) {
++            std::string s = ggml_type_name(t->type);
++            std::transform(s.begin(), s.end(), s.begin(), ::toupper);
++            return s;
++        };
++        auto processed = preprocessor.preprocess(wgsl_mul_mat_big_tile,
++                                                 { "SRC0_" + upper(context.src0), "SRC1_" + upper(context.src1) });
 +
 +        auto decisions                 = std::make_shared<ggml_webgpu_mul_mat_shader_decisions>();
 +        decisions->tile_m              = WEBGPU_MUL_MAT_BIG_TILE_M;
@@ -47,10 +52,11 @@ index 8c3366b..f745414 100644
 +        decisions->wg_size             = WEBGPU_MUL_MAT_BIG_WG_SIZE_M * WEBGPU_MUL_MAT_BIG_WG_SIZE_N;
 +        decisions->use_subgroup_matrix = 0;
 +
-+        webgpu_pipeline pipeline =
-+            ggml_webgpu_create_pipeline(device, processed, std::string("mul_mat_big_tile_") + ggml_type_name(context.src0->type));
-+        pipeline.context                                    = decisions;
-+        mul_mat_big_tile_pipelines[context.src0->type] = pipeline;
++        webgpu_pipeline pipeline = ggml_webgpu_create_pipeline(
++            device, processed,
++            std::string("mul_mat_big_tile_") + ggml_type_name(context.src0->type) + "_" + ggml_type_name(context.src1->type));
++        pipeline.context                = decisions;
++        mul_mat_big_tile_pipelines[key] = pipeline;
 +        return pipeline;
 +    }
 +
@@ -58,10 +64,10 @@ index 8c3366b..f745414 100644
          ggml_webgpu_mul_mat_id_gather_pipeline_key key = {};
          key.n_experts                                  = (uint32_t) context.src0->ne[2];
 diff --git a/src/ggml-webgpu/ggml-webgpu.cpp b/src/ggml-webgpu/ggml-webgpu.cpp
-index 2056946..429f038 100644
+index 2056946..6c16d32 100644
 --- a/src/ggml-webgpu/ggml-webgpu.cpp
 +++ b/src/ggml-webgpu/ggml-webgpu.cpp
-@@ -1683,6 +1683,34 @@ static void ggml_webgpu_quantize_q8_dispatch(webgpu_context &
+@@ -1683,6 +1683,36 @@ static void ggml_webgpu_quantize_q8_dispatch(webgpu_context &
      });
  }
  
@@ -72,6 +78,7 @@ index 2056946..429f038 100644
 +                                            const ggml_tensor * src1,
 +                                            const ggml_tensor * dst) {
 +    switch (src0->type) {
++        case GGML_TYPE_F32:
 +        case GGML_TYPE_F16:
 +        case GGML_TYPE_BF16:
 +        case GGML_TYPE_Q4_K:
@@ -80,7 +87,8 @@ index 2056946..429f038 100644
 +        default:
 +            return false;
 +    }
-+    if (src1->type != GGML_TYPE_F32 || dst->type != GGML_TYPE_F32 || dst->ne[1] < WEBGPU_MUL_MAT_BIG_MIN_N ||
++    if ((src1->type != GGML_TYPE_F32 && src1->type != GGML_TYPE_F16) || dst->type != GGML_TYPE_F32 ||
++        dst->ne[1] < WEBGPU_MUL_MAT_BIG_MIN_N ||
 +        dst->ne[0] % 4 != 0 || src0->ne[0] % WEBGPU_MUL_MAT_BIG_TILE_K != 0) {
 +        return false;
 +    }
@@ -96,7 +104,7 @@ index 2056946..429f038 100644
  static webgpu_encoded_op ggml_webgpu_mul_mat(webgpu_context & ctx,
                                               ggml_tensor *    src0,
                                               ggml_tensor *    src1,
-@@ -1720,6 +1748,8 @@ static webgpu_encoded_op ggml_webgpu_mul_mat(webgpu_context & ctx,
+@@ -1720,6 +1750,8 @@ static webgpu_encoded_op ggml_webgpu_mul_mat(webgpu_context & ctx,
              ggml_webgpu_quantize_q8_dispatch(ctx, src0, src1, dst, dispatches);
          }
          pipeline = ctx->shader_lib->get_mul_mat_vec_pipeline(shader_lib_ctx, src_overlap);
@@ -107,17 +115,18 @@ index 2056946..429f038 100644
      }
 diff --git a/src/ggml-webgpu/wgsl-shaders/mul_mat_big_tile.wgsl b/src/ggml-webgpu/wgsl-shaders/mul_mat_big_tile.wgsl
 new file mode 100644
-index 0000000..ebc60bb
+index 0000000..9750402
 --- /dev/null
 +++ b/src/ggml-webgpu/wgsl-shaders/mul_mat_big_tile.wgsl
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,283 @@
 +enable f16;
 +
 +// Mat-mat for large N: 256 threads, a 128x128 output tile per workgroup, each thread 8x8 (two 4x4 blocks in m and
-+// in n), BK = 16, the next k-slab prefetched into registers. src0 is converted to f16 into [k][m] shared memory,
-+// src1 stays f32 in [k][n]; the inner loop is vec4 fma. Exactly one of SRC0_F16, SRC0_BF16, SRC0_Q4_K, SRC0_Q5_K.
-+// The host picks this shader only when src1 and dst are f32, rows, offsets and strides allow vec4 access, K is a
-+// multiple of BK and there is no src overlap; rows past m and columns past n are clamped on load and not stored.
++// in n), BK = 16, the next k-slab prefetched into registers. src0 is converted to f16 into [k][m] shared memory
++// (as mul_mat_reg_tile does with both sources), src1 to f32 into [k][n]; the inner loop is vec4 fma. Exactly one
++// of SRC0_F32, SRC0_F16, SRC0_BF16, SRC0_Q4_K, SRC0_Q5_K and one of SRC1_F32, SRC1_F16. The host picks this
++// shader only when dst is f32, rows, offsets and strides allow vec4 access, K is a multiple of BK and there is no
++// src overlap; rows past m and columns past n are clamped on load and not stored.
 +
 +struct MulMatParams {
 +    offset_src0: u32,
@@ -138,6 +147,9 @@ index 0000000..ebc60bb
 +    broadcast3: u32
 +};
 +
++#ifdef SRC0_F32
++@group(0) @binding(0) var<storage, read_write> src0: array<vec4<f32>>;
++#endif
 +#ifdef SRC0_F16
 +@group(0) @binding(0) var<storage, read_write> src0: array<vec4<f16>>;
 +#endif
@@ -150,7 +162,12 @@ index 0000000..ebc60bb
 +#ifdef SRC0_Q5_K
 +@group(0) @binding(0) var<storage, read_write> src0: array<u32>;
 +#endif
++#ifdef SRC1_F32
 +@group(0) @binding(1) var<storage, read_write> src1: array<vec4<f32>>;
++#endif
++#ifdef SRC1_F16
++@group(0) @binding(1) var<storage, read_write> src1: array<vec4<f16>>;
++#endif
 +@group(0) @binding(2) var<storage, read_write> dst: array<vec4<f32>>;
 +@group(0) @binding(3) var<uniform> params: MulMatParams;
 +
@@ -178,8 +195,16 @@ index 0000000..ebc60bb
 +                     f32((b >> 4u) | ((scale_byte(w0, w1, w2, j) >> 6u) << 4u)));
 +}
 +
-+#ifdef SRC0_F16
++#ifdef SRC0_F32
 +// Two vec4 of a row each: vec4 e = t + s * THREADS is row e / 4, k quad e % 4.
++fn load_a(t: u32, base: u32, om: u32, k0: u32, s: u32) -> vec4<f16> {
++    let e = t + s * THREADS;
++    let row = min(om + e / (BK / 4u), params.m - 1u);
++    return vec4<f16>(src0[(base + row * params.stride_01 + k0) / 4u + e % (BK / 4u)]);
++}
++#endif
++
++#ifdef SRC0_F16
 +fn load_a(t: u32, base: u32, om: u32, k0: u32, s: u32) -> vec4<f16> {
 +    let e = t + s * THREADS;
 +    let row = min(om + e / (BK / 4u), params.m - 1u);
@@ -236,6 +261,9 @@ index 0000000..ebc60bb
 +}
 +#endif
 +
++#ifdef SRC0_F32
++#define A_FLOAT
++#endif
 +#ifdef SRC0_F16
 +#define A_FLOAT
 +#endif
@@ -260,7 +288,7 @@ index 0000000..ebc60bb
 +fn load_b(t: u32, base: u32, on: u32, k0: u32, s: u32) -> vec4<f32> {
 +    let e = t + s * THREADS;
 +    let col = min(on + e / (BK / 4u), params.n - 1u);
-+    return src1[(base + col * params.stride_11 + k0) / 4u + e % (BK / 4u)];
++    return vec4<f32>(src1[(base + col * params.stride_11 + k0) / 4u + e % (BK / 4u)]);
 +}
 +
 +fn put_b(t: u32, s: u32, v: vec4<f32>) {
