@@ -149,6 +149,137 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t
   };
 };
 
+// Q4_K 的 int8 点积版（dot4I8Packed）：激活先由 QUANT_Q8 量化好（int8 按 [n][k] 存，每 32 个 k 一对 (d, Σb)）；
+// 大核每次搬 64 个 k，即 Q4_K 一段 32 字节（低半字节是子块 2c，高半字节是子块 2c+1）。权重的 4 位值不反量化，
+// 与 0x0F0F0F0F 按位与就是 4 个 0..15 的 int8。每个子块先整数累加，再一次乘尺度：
+//   Σ (d·sc·q − dmin·mn)·b ≈ d·sc·d8·Σ q·q8 − dmin·mn·Σ b。
+// 整数累加器初值是 0x4B400000（f32 的 1.5·2^23）：点积和在 ±2^22 内，按位当 f32 读再减 1.5·2^23 即得，省掉整数转浮点。
+// 各工作组在核里自己量化激活要慢一倍（重复量化、寄存器多），所以分两遍。ggml 补丁里的 mul_mat_q8_tile.wgsl 是同一做法。
+const dp4aTile = ({ rm = 2, rn = 1, wm = 8, wn = 16 } = {}) => {
+  const bm = wm * 4 * rm, bn = wn * 4 * rn, threads = wm * wn;
+  // 每线程管几个（行, 半段）、（列, 子块）、（列, 第几个 vec4）；除不尽时多出来的线程跳过
+  const aPer = Math.ceil((bm * 2) / threads), bPer = Math.ceil((bn * 2) / threads), qPer = Math.ceil((bn * 4) / threads);
+  const guard = (units) => (units % threads ? `if (u < ${units}u)` : '');
+  const aIf = guard(bm * 2), bIf = guard(bn * 2), qIf = guard(bn * 4);
+  const accs = [], inits = [], dots = [], scales = [], stores = [];
+  for (let j = 0; j < rn * 4; j++) for (let i = 0; i < rm; i++) {
+    accs.push(`var c${j}_${i} = vec4<f32>(0.0); var s${j}_${i}: vec4<i32>;`);
+    inits.push(`s${j}_${i} = vec4<i32>(MAGIC);`);
+  }
+  for (let i = 0; i < rm; i++) dots.push(`let a${i} = QA[row * (BM / 4u) + ${i}u * WM + lm];`);
+  for (let jb = 0; jb < rn; jb++) {
+    dots.push(`let b${jb} = QB[row * (BN / 4u) + ${jb}u * WN + ln];`);
+    for (let jj = 0; jj < 4; jj++) for (let i = 0; i < rm; i++) {
+      const b = `b${jb}[${jj}]`;
+      dots.push(`s${jb * 4 + jj}_${i} += vec4<i32>(dot4I8Packed(a${i}.x, ${b}), dot4I8Packed(a${i}.y, ${b}), dot4I8Packed(a${i}.z, ${b}), dot4I8Packed(a${i}.w, ${b}));`);
+    }
+  }
+  for (let i = 0; i < rm; i++) scales.push(`let sa${i} = SCA[s * (BM / 4u) + ${i}u * WM + lm]; let ma${i} = MNA[s * (BM / 4u) + ${i}u * WM + lm];`);
+  for (let jb = 0; jb < rn; jb++) {
+    scales.push(`let db${jb} = DB[s * (BN / 4u) + ${jb}u * WN + ln]; let sb${jb} = SBS[s * (BN / 4u) + ${jb}u * WN + ln];`);
+    for (let jj = 0; jj < 4; jj++) for (let i = 0; i < rm; i++) {
+      const c = `c${jb * 4 + jj}_${i}`;
+      scales.push(`${c} = fma(bitcast<vec4<f32>>(s${jb * 4 + jj}_${i}) - MAGICF, sa${i} * db${jb}[${jj}], fma(-ma${i}, vec4<f32>(sb${jb}[${jj}]), ${c}));`);
+    }
+  }
+  for (let jb = 0; jb < rn; jb++) for (let jj = 0; jj < 4; jj++) for (let i = 0; i < rm; i++)
+    stores.push(`C4[((on + ${jb}u * WN * 4u + ln * 4u + ${jj}u) * p.m + om + ${i}u * WM * 4u + lm * 4u) / 4u] = c${jb * 4 + jj}_${i};`);
+  const loadA = [], putA = [], loadB = [], putB = [], regs = [];
+  for (let s = 0; s < aPer; s++) {
+    regs.push(`var hd${s}: vec4<u32>; var hq${s}: vec4<u32>;`);
+    const rh = `let u = t + ${s}u * T; let r = u / 2u; let h = u % 2u; let c = (k0 % 256u) / 64u;`;
+    loadA.push(`{ ${rh} ${aIf} { let blk = ((om + r) * (p.k / 256u) + k0 / 256u) * 9u; hd${s} = A4[blk]; hq${s} = A4[blk + 1u + c * 2u + h]; } }`);
+    putA.push(`{ ${rh} ${aIf} { let dm = unpack2x16float(hd${s}.x); let sm = scale_min(hd${s}.y, hd${s}.z, hd${s}.w, c * 2u + h);
+      SCA[h * (BM / 4u) + r / 4u][r % 4u] = dm.x * f32(sm.x); MNA[h * (BM / 4u) + r / 4u][r % 4u] = dm.y * f32(sm.y);
+      ${[0, 1, 2, 3].map((i) => `QA[(h * 4u + ${i}u) * (BM / 4u) + r / 4u][r % 4u] = hq${s}[${i}] & 0x0F0F0F0Fu; QA[(8u + h * 4u + ${i}u) * (BM / 4u) + r / 4u][r % 4u] = (hq${s}[${i}] >> 4u) & 0x0F0F0F0Fu;`).join(' ')} } }`);
+  }
+  // 激活：每列每 64 个 k 是 4 个 vec4<u32>（u % 4 是第几个），尺度每列两个 vec2
+  for (let s = 0; s < qPer; s++) {
+    regs.push(`var gq${s}: vec4<u32>;`);
+    const nq = `let u = t + ${s}u * T; let n = u / 4u; let q = u % 4u;`;
+    loadB.push(`{ ${nq} ${qIf} { gq${s} = QG[(on + n) * (p.k / 16u) + k0 / 16u + q]; } }`);
+    putB.push(`{ ${nq} ${qIf} { ${[0, 1, 2, 3].map((c) => `QB[((q / 2u) * 8u + (q % 2u) * 4u + ${c}u) * (BN / 4u) + n / 4u][n % 4u] = gq${s}[${c}];`).join(' ')} } }`);
+  }
+  for (let s = 0; s < bPer; s++) {
+    regs.push(`var gs${s}: vec2<f32>;`);
+    const nh = `let u = t + ${s}u * T; let n = u / 2u; let h = u % 2u;`;
+    loadB.push(`{ ${nh} ${bIf} { gs${s} = QS[(on + n) * (p.k / 32u) + k0 / 32u + h]; } }`);
+    putB.push(`{ ${nh} ${bIf} { DB[h * (BN / 4u) + n / 4u][n % 4u] = gs${s}.x; SBS[h * (BN / 4u) + n / 4u][n % 4u] = gs${s}.y; } }`);
+  }
+  const step = `
+    for (var s = 0u; s < 2u; s++) {
+      ${inits.join(' ')}
+      for (var kq = 0u; kq < 8u; kq++) { let row = s * 8u + kq; ${dots.join(' ')} }
+      ${scales.join(' ')}
+    }`;
+  const body = `
+  for (var k0 = 0u; k0 < p.k; k0 += 64u) {
+    ${loadA.join(' ')} ${loadB.join(' ')}
+    ${putA.join(' ')} ${putB.join(' ')}
+    workgroupBarrier();
+    ${step}
+    workgroupBarrier();
+  }`;
+  return {
+    name: `dp4a-${bm}x${bn}-r${rm}x${rn}`, bm, bn, threads, q4k: true,
+    pre: { code: QUANT_Q8, per: 32 * 256 },
+    code: /* wgsl */ `
+requires packed_4x8_integer_dot_product;
+struct P { m: u32, n: u32, k: u32 }
+@group(0) @binding(0) var<storage, read> A4: array<vec4<u32>>;
+@group(0) @binding(1) var<storage, read> QG: array<vec4<u32>>;
+@group(0) @binding(4) var<storage, read> QS: array<vec2<f32>>;
+@group(0) @binding(2) var<storage, read_write> C4: array<vec4<f32>>;
+@group(0) @binding(3) var<uniform> p: P;
+fn sbyte(w0: u32, w1: u32, w2: u32, i: u32) -> u32 {
+  let w = select(select(w2, w1, i < 8u), w0, i < 4u);
+  return (w >> (8u * (i % 4u))) & 255u;
+}
+fn scale_min(w0: u32, w1: u32, w2: u32, j: u32) -> vec2<u32> {
+  if (j < 4u) { return vec2<u32>(sbyte(w0, w1, w2, j) & 63u, sbyte(w0, w1, w2, j + 4u) & 63u); }
+  let s = sbyte(w0, w1, w2, j + 4u);
+  return vec2<u32>((s & 15u) | ((sbyte(w0, w1, w2, j - 4u) >> 6u) << 4u), (s >> 4u) | ((sbyte(w0, w1, w2, j) >> 6u) << 4u));
+}
+const WM = ${wm}u; const WN = ${wn}u; const T = ${threads}u; const BM = ${bm}u; const BN = ${bn}u;
+const MAGIC = 0x4B400000i; const MAGICF = 12582912.0;
+var<workgroup> QA: array<vec4<u32>, 16u * BM / 4u>;
+var<workgroup> QB: array<vec4<u32>, 16u * BN / 4u>;
+var<workgroup> SCA: array<vec4<f32>, BM / 2u>;
+var<workgroup> MNA: array<vec4<f32>, BM / 2u>;
+var<workgroup> DB: array<vec4<f32>, BN / 2u>;
+var<workgroup> SBS: array<vec4<f32>, BN / 2u>;
+@compute @workgroup_size(${threads})
+fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+  let lm = t % WM; let ln = t / WM;
+  let om = wg.x * BM; let on = wg.y * BN;
+  ${accs.join('\n  ')}
+  ${regs.join('\n  ')}
+  ${body}
+  ${stores.join('\n  ')}
+}`,
+  };
+};
+
+// 激活量化：每线程一列里的 32 个 k，写 8 个 int8×4 与 (d, Σb)。
+const QUANT_Q8 = /* wgsl */ `
+requires packed_4x8_integer_dot_product;
+@group(0) @binding(0) var<storage, read> B4: array<vec4<f32>>;
+@group(0) @binding(1) var<storage, read_write> QG: array<vec4<u32>>;
+@group(0) @binding(2) var<storage, read_write> QS: array<vec2<f32>>;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let g = gid.x;
+  var v: array<vec4<f32>, 8>;
+  var mx = vec4<f32>(0.0); var sum = vec4<f32>(0.0);
+  for (var i = 0u; i < 8u; i++) { v[i] = B4[g * 8u + i]; mx = max(mx, abs(v[i])); sum += v[i]; }
+  let amax = max(max(mx.x, mx.y), max(mx.z, mx.w));
+  let id = select(0.0, 127.0 / amax, amax > 0.0);
+  var w: array<u32, 8>;
+  for (var i = 0u; i < 8u; i++) { w[i] = pack4xI8(bitcast<vec4<i32>>(fma(v[i], vec4<f32>(id), vec4<f32>(12582912.0)))); }
+  QG[g * 2u] = vec4<u32>(w[0], w[1], w[2], w[3]); QG[g * 2u + 1u] = vec4<u32>(w[4], w[5], w[6], w[7]);
+  QS[g] = vec2<f32>(amax / 127.0, (sum.x + sum.y) + (sum.z + sum.w));
+}`;
+
 // ggml-webgpu 补丁里的 mul_mat_big_tile.wgsl，按类型展开到 wgsl/ 下（wgsl-gen.sh 生成）；绑定与参数照 ggml 的 MulMatParams，
 // 自带 m、n 越界保护，所以形状可以不是 128 的倍数。
 const fileKernel = async (type) => ({
@@ -167,6 +298,8 @@ const KERNELS = {
   'q4k': () => bigTile({ q4k: true }),
   'q4k-pf': () => bigTile({ q4k: true, prefetch: true }),
   'q4k-r4x2': () => bigTile({ q4k: true, rm: 4, rn: 2, wm: 8, wn: 16, bk: 8 }),
+  'q4k-dp4a': () => dp4aTile(),
+  'q4k-dp4a-128x64': () => dp4aTile({ wm: 16 }),
   'tile-f16': () => fileKernel('F16'),
   'tile-bf16': () => fileKernel('BF16'),
   'tile-q4k': () => fileKernel('Q4_K'),
@@ -280,14 +413,23 @@ async function run() {
         const pipe = await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } });
         row.compileMs = Math.round(performance.now() - t0);
         const ga0 = kdef.q4k ? gsrc.q4k : kdef.ggml && kdef.src0 !== 'F16' ? gsrc[kdef.src0] : ga;
-        const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [ga0, gb, gc, kdef.ggml ? ggmlParams(kdef.src0) : gp].map((buffer, binding) => ({ binding, resource: { buffer } })) });
+        const bind = (p, bufs) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: bufs.map((buffer, binding) => ({ binding, resource: { buffer } })) });
+        let bg, pre;
+        if (kdef.pre) {
+          const qg = device.createBuffer({ size: N * K, usage: GPUBufferUsage.STORAGE });
+          const qs = device.createBuffer({ size: (N * K) / 4, usage: GPUBufferUsage.STORAGE });
+          const qpipe = await device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: kdef.pre.code }), entryPoint: 'main' } });
+          pre = { pipe: qpipe, bg: bind(qpipe, [gb, qg, qs]), groups: (N * K) / kdef.pre.per };
+          bg = bind(pipe, [ga0, qg, gc, gp, qs]);
+        } else bg = bind(pipe, [ga0, gb, gc, kdef.ggml ? ggmlParams(kdef.src0) : gp]);
         const err = await device.popErrorScope();
         if (err) throw new Error(err.message);
         const dispatch = (reps) => {
           const enc = device.createCommandEncoder();
           const pass = enc.beginComputePass();
-          pass.setPipeline(pipe); pass.setBindGroup(0, bg);
           for (let r = 0; r < reps; r++) {
+            if (pre) { pass.setPipeline(pre.pipe); pass.setBindGroup(0, pre.bg); pass.dispatchWorkgroups(pre.groups); }
+            pass.setPipeline(pipe); pass.setBindGroup(0, bg);
             if (kdef.ggml) pass.dispatchWorkgroups(Math.ceil(M / kdef.bm) * Math.ceil(N / kdef.bn));
             else pass.dispatchWorkgroups(M / kdef.bm, N / kdef.bn);
           }
