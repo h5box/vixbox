@@ -63,13 +63,12 @@ function lines(onLine: (line: string) => void) {
   };
 }
 
-/** sd-server 的启动参数：Turbo 的步表、8 步、CFG 1 在这里定死；改图要视觉编码器，预览要 TAE */
+/** sd-server 的启动参数：Turbo 的步表、8 步、CFG 1 在这里定死；改图要视觉编码器 */
 export function serverArgs(files: Partial<Record<WeightKey, string>>): string[] {
   const m = (k: WeightKey) => `/models/${files[k]}`;
   return [
     "--diffusion-model", m("dit"), "--llm", m("te"), "--vae", m("vae"),
     ...(files.vision ? ["--llm_vision", m("vision")] : []),
-    ...(files.tae ? ["--tae", m("tae"), "--taesd-preview-only"] : []),
     "--sigmas", "qwen-image-2.1-turbo", "--steps", "8", "--cfg-scale", "1.0", "--sampling-method", "euler",
     "--params-backend", "disk", "--vae-tiling", "-t", "4",
     "--listen-ip", "127.0.0.1", "--listen-port", String(PORT), "--no-media-view", "--output-dir", "/tmp/sd-out",
@@ -197,14 +196,14 @@ export class BoxEngine implements Engine {
     on({ stage: "启动引擎" });
     await this.ready();
     if (signal.aborted) throw new Aborted();
-    const tae = Boolean(this.cfg.files().tae);
     const { id } = await this.call<{ id: string }>("/sdcpp/v1/img_gen", {
       prompt: req.prompt, width: req.width, height: req.height, seed: req.seed,
       ref_images: await Promise.all(req.refs.map(base64)),
       init_image: req.init ? await base64(req.init) : null,
       mask_image: req.mask ? await base64(req.mask) : null,
       ...(req.init ? { strength: 1 } : {}),
-      preview: req.preview && tae ? "tae" : "none", preview_interval: 1,
+      // 预览用潜空间到 RGB 的线性投影（CPU 上算，1/16 分辨率）：TAE 要占显存，会把 DiT 权重挤出去、每步重传
+      preview: req.preview ? "proj" : "none", preview_interval: 1,
       output_format: "png", embed_image_metadata: false,
     });
     let shown = "";

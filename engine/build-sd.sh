@@ -10,6 +10,7 @@
 # they are those commits) with engine/patches/*.patch, and dawn-headers (webgpu_cpp.h, pinned by sha256). After that
 # the build needs no network. libwebgpu (compute only, no surfaces) is built from h5box/tools/toolchain as
 # h5box's build-llama.sh builds it. out-dir (default: out/sd) receives the programs, licenses/, versions.txt and logs.
+# SD_CMAKE_ARGS adds cmake options, e.g. -DGGML_WEBGPU_GPU_PROFILE=ON for a profiling build (use its own SD_SRC).
 set -eu
 
 sd_commit=${SD_COMMIT:-571e42fb77d84edad7a454342fd0526980a1999f}
@@ -133,6 +134,7 @@ EOF
 build="$src/build"
 rm -rf "$build"
 ldflags="-fwasm-exceptions -Wl,--fatal-warnings -Wl,--max-memory=4294967296 -Wl,-z,stack-size=8388608"
+# shellcheck disable=SC2086 # SD_CMAKE_ARGS are words
 step cmake cmake -S "$sd" -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$tc/llama/wali.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
@@ -142,7 +144,7 @@ step cmake cmake -S "$sd" -B "$build" -G Ninja \
   -DCMAKE_EXE_LINKER_FLAGS="$ldflags" \
   -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF \
   -DGGML_WEBGPU=ON -DDawn_DIR="$webgpu" \
-  -DSD_OPENSSL=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_SERVER_BUILD_FRONTEND=OFF -DGGML_BUILD_TESTS=ON
+  -DSD_OPENSSL=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_SERVER_BUILD_FRONTEND=OFF -DGGML_BUILD_TESTS=ON ${SD_CMAKE_ARGS:-}
 step build cmake --build "$build" -j "$jobs" --target sd-cli sd-server test-backend-ops
 for p in sd-cli sd-server test-backend-ops; do cp "$build/bin/$p" "$out/$p.wasm"; done
 

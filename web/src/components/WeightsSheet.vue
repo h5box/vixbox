@@ -14,14 +14,14 @@ const ui = useUi();
 const agreed = ref(load("vixbox.license", false));
 const free = ref<number | null>(null);   // 浏览器给这个站点还能用多少
 
-const USES = { 出图: "出图必需", 预览: "采样预览（可选，很小）", 改图: "改图、参考图用", 放大: "放大用" } as const;
+const USES = { 出图: "出图必需", 改图: "改图、参考图用", 放大: "放大用" } as const;
 const groups = computed(() => (Object.keys(USES) as (keyof typeof USES)[])
   .map((use) => ({ use, title: USES[use], rows: app.weights.filter((w) => w.use === use) }))
   .filter((g) => g.rows.length));
 
 const missing = (w: WeightView) => w.state !== "ready" && w.available;
-/** 一键下的：出图必需 + 预览（预览只有 30 MB，跟着下）；其余按用途单独下 */
-const inBase = (w: WeightView) => w.use === "出图" || w.use === "预览";
+/** 一键下的：出图必需；其余按用途单独下 */
+const inBase = (w: WeightView) => w.use === "出图";
 const base = computed(() => app.weights.filter((w) => inBase(w) && missing(w)));
 const baseBytes = computed(() => base.value.reduce((n, w) => n + w.size - w.have, 0));
 const unavailable = computed(() => app.weights.filter((w) => w.use === "出图" && w.state !== "ready" && !w.available));

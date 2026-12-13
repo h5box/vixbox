@@ -3,6 +3,7 @@
 // 面板里单独下视觉编码器和放大模型，把成品「当参考图」改一张，再把改出来的放大 2 倍；刷新后作品都在。
 //   node.exe drive-app.mjs <界面地址> <Chrome 用户目录> <输出目录> [提示词]
 // 输出目录：app.log（页面日志）、app.png / edit.png / up.png（各段成品原图）、done.png / fail.png（截图）、
+// preview.png（文生时带采样预览的卡片）、
 // result.json（各段耗时与成品尺寸）。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -140,6 +141,11 @@ try {
   await page.screenshot({ path: path.join(outDir, 'sent.png') });
   say(`吐司：${(await page.locator('.toast').allInnerTexts()).join(' | ') || '无'}`);
   const before = await done().count();
+  // 采样预览：在跑的卡片铺上引擎给的预览图时截下这张卡片，记预览图的像素尺寸
+  const shown = await page.waitForSelector('article.card.is-live img.card-preview', { timeout: 120000 }).catch(() => null);
+  result.preview = shown ? await shown.evaluate((img) => `${img.naturalWidth}x${img.naturalHeight}`) : null;
+  if (shown) await page.locator('article.card.is-live').first().screenshot({ path: path.join(outDir, 'preview.png') });
+  say(`预览：${result.preview ?? '没见到'}`);
   await settle('job', before + 1);
   result.media = await keep('app.png');
   await page.screenshot({ path: path.join(outDir, 'done.png') });

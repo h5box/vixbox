@@ -13,10 +13,10 @@ describe("下载进度按整轮算", () => {
       batch = nextBatch(list, batch);
       return batchProgress(list, batch)?.pct ?? null;
     };
-    expect(step([row("dit", 100, 50, "loading"), row("te", 100, 0, "queued"), row("tae", 10, 10, "ready")])).toBe(25);
+    expect(step([row("dit", 100, 50, "loading"), row("te", 100, 0, "queued"), row("vae", 10, 10, "ready")])).toBe(25);
     // dit 下完、te 刚开始：只算在下的会掉到 0%
-    expect(step([row("dit", 100, 100, "ready"), row("te", 100, 0, "loading"), row("tae", 10, 10, "ready")])).toBe(50);
-    expect(step([row("dit", 100, 100, "ready"), row("te", 100, 50, "loading"), row("tae", 10, 10, "ready")])).toBe(75);
+    expect(step([row("dit", 100, 100, "ready"), row("te", 100, 0, "loading"), row("vae", 10, 10, "ready")])).toBe(50);
+    expect(step([row("dit", 100, 100, "ready"), row("te", 100, 50, "loading"), row("vae", 10, 10, "ready")])).toBe(75);
   });
 
   it("都下完清空这一轮，下回从新的一轮算", () => {

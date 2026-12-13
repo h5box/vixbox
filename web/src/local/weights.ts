@@ -4,8 +4,8 @@ import type { WeightKey } from "./models";
 
 export const DIRECTORY = "models";
 
-/** 下了能干什么：出图必需的、改图才要的、放大才要的、只是看采样预览的 */
-export type WeightUse = "出图" | "改图" | "放大" | "预览";
+/** 下了能干什么：出图必需的、改图才要的、放大才要的 */
+export type WeightUse = "出图" | "改图" | "放大";
 
 export interface WeightFile {
   key: WeightKey;
@@ -35,9 +35,6 @@ export const MANIFEST: WeightFile[] = [
     url: hf("madebyollin/texture-fix-vae-for-qwen-image-2.1", "9a10df811f183323e4e94d255c18add1924ce340",
       "texture_fix_vae_for_qwen_image_2.1_bf16.safetensors"),
     license: "Qwen Research License（非商用）" },
-  { key: "tae", use: "预览", label: "采样预览（TAEQI2.1）", file: "taeqi2_1.safetensors", size: 30591264,
-    sha256: "6578b31cc5e336233a2c842eba61b56425bbcac97c7088705f7c7db93291887e",
-    url: hf("madebyollin/taeqi2_1", "5d62f11fee0068b4df7bd699ddab685e32174010", "taeqi2_1.safetensors"), license: "MIT" },
   { key: "vision", use: "改图", label: "视觉编码器（改图用）", file: "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf", size: 752289728,
     sha256: "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd",
     url: hf("Qwen/Qwen3-VL-8B-Instruct-GGUF", "f982a07559d4a2f6c8744d840bf6fccab30eea96", "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf"),

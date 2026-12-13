@@ -11,7 +11,7 @@ const EDIT_TASKS: Task[] = ["inpaint", "outpaint"];
 const TASKS: Task[] = ["generate", ...EDIT_TASKS];
 
 /** 权重键：模型管理按它查文件在不在 */
-export type WeightKey = "dit" | "te" | "vae" | "vision" | "tae" | "upscaler";
+export type WeightKey = "dit" | "te" | "vae" | "vision" | "upscaler";
 
 export interface ModelDef {
   id: string;

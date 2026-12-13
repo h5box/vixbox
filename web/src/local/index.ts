@@ -29,7 +29,8 @@ async function open(): Promise<Local> {
     apps: new URL("engine/", location.href).href,
     models: weights.directory,
     files: () => weights.files(),
-    env: { GGML_WEBGPU_MEMORY_MIB: "4095" },
+    // 4096 起即 wasm32 记账的顶（4 GiB），sd.cpp 当作不设预算：DiT 整块常驻、一段跑完；设小了每步分段重传权重
+    env: { GGML_WEBGPU_MEMORY_MIB: "4096" },
     onChange: () => service?.engineChanged(),
     log: (line) => console.debug(`[sd] ${line}`),
   });
