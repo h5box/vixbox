@@ -45,6 +45,10 @@ function fetch(keys: WeightKey[]) {
   app.fetchWeights(keys).catch((err: Error) => ui.toast(err.message, "bad"));
 }
 
+function setVram(id: string) {
+  app.setVram(id).catch((err: Error) => ui.toast(err.message, "bad"));
+}
+
 function close() {
   ui.weights = false;
 }
@@ -91,6 +95,15 @@ onBeforeUnmount(() => document.removeEventListener("keydown", key));
             <RotateCw :size="14" />重试
           </button>
         </div>
+      </section>
+      <section v-if="app.engine" class="w-group sheet-param" role="radiogroup" aria-label="显存">
+        <div class="sheet-k">显存 <small>浏览器问不到显卡多大，按自己的选；换了下一张起生效</small></div>
+        <button v-for="o in app.engine.vram.options" :key="o.id" type="button" role="radio" class="rcard"
+                :class="{ on: o.id === app.engine.vram.value }" :aria-checked="o.id === app.engine.vram.value"
+                @click="setVram(o.id)">
+          <b>{{ o.label }}</b>
+          <span>{{ o.note }}</span>
+        </button>
       </section>
       <label class="w-license">
         <input type="checkbox" :checked="agreed" @change="agree" />

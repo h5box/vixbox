@@ -1,7 +1,7 @@
 // 真引擎：页面里开一个 h5box，盒里常驻 sd-server（stable-diffusion.cpp + ggml-webgpu），经 box.fetch 发
 // /sdcpp/v1/* 请求：交任务、轮询进度和采样预览、取消。放大另起 sd-cli -M upscale（sd-server 没有单独的放大接口）。
 // 模型在 OPFS 的 models/ 下，盒里挂在 /models；用哪几个文件由模型管理给（weights.ts）。
-import { Aborted, type Engine, type EngineRequest, type EngineState, type Progress } from "./engine";
+import { Aborted, type Engine, type EngineRequest, type EngineState, type Progress, type VramTier } from "./engine";
 import type { WeightKey } from "./models";
 
 /** 用到的 h5box 接口（h5box 的 dist 运行时按地址加载，不打进包里） */
@@ -26,7 +26,7 @@ export interface BoxConfig {
   apps: string;                                      // sd-server.wasm、sd-cli.wasm 所在的地址
   models: string;                                    // OPFS 里放模型的目录
   files(): Partial<Record<WeightKey, string>>;       // 现在下好了哪些权重（键 → 文件名）
-  env?: Record<string, string>;                      // 比如 GGML_WEBGPU_MEMORY_MIB
+  vram(): VramTier;                                  // 显存档（用户在模型文件面板选）
   onChange(): void;                                  // 状态变了（起来了、挂了）
   log?(line: string): void;
 }
@@ -63,14 +63,25 @@ function lines(onLine: (line: string) => void) {
   };
 }
 
+/** 各显存档给 sd.cpp 的显存预算（GGML_WEBGPU_MEMORY_MIB）和权重放法。8–12 GB：每段跑完放掉权重
+ *  （--params-backend disk），预算只管一段能不能整块跑：5120 时带参考图改图每步分段重传 DiT，6144 只有第一步，
+ *  8192 页面峰值 7.2 GB、8 GB 卡放不下。16 GB：权重留在显存，预算装得下文本编码器 + DiT，VAE 轮换。
+ *  超出实际显存时驱动换页、不报错，解码慢 5 倍以上（设计 4.1） */
+const TIERS: Record<VramTier, { mib: number; disk: boolean }> = {
+  "8g": { mib: 6144, disk: true },
+  "16g": { mib: 8192, disk: false },
+};
+
+export const tierEnv = (tier: VramTier) => ({ GGML_WEBGPU_MEMORY_MIB: String(TIERS[tier].mib) });
+
 /** sd-server 的启动参数：Turbo 的步表、8 步、CFG 1 在这里定死；改图要视觉编码器 */
-export function serverArgs(files: Partial<Record<WeightKey, string>>): string[] {
+export function serverArgs(files: Partial<Record<WeightKey, string>>, tier: VramTier): string[] {
   const m = (k: WeightKey) => `/models/${files[k]}`;
   return [
     "--diffusion-model", m("dit"), "--llm", m("te"), "--vae", m("vae"),
     ...(files.vision ? ["--llm_vision", m("vision")] : []),
     "--sigmas", "qwen-image-2.1-turbo", "--steps", "8", "--cfg-scale", "1.0", "--sampling-method", "euler",
-    "--params-backend", "disk", "--vae-tiling", "-t", "4",
+    ...(TIERS[tier].disk ? ["--params-backend", "disk"] : []), "--vae-tiling", "-t", "4",
     "--listen-ip", "127.0.0.1", "--listen-port", String(PORT), "--no-media-view", "--output-dir", "/tmp/sd-out",
   ];
 }
@@ -146,11 +157,12 @@ export class BoxEngine implements Engine {
     return box;
   }
 
-  /** 起好 sd-server：权重组合变了（新下了视觉编码器）就重起 */
+  /** 起好 sd-server：权重组合变了（新下了视觉编码器）、换了显存档就重起 */
   private async ready(): Promise<void> {
     const box = await this.models();
-    const args = serverArgs(this.cfg.files());
-    const key = args.join(" ");
+    const tier = this.cfg.vram();
+    const args = serverArgs(this.cfg.files(), tier), env = tierEnv(tier);
+    const key = [...args, env.GGML_WEBGPU_MEMORY_MIB].join(" ");
     if (this.server?.key === key) return this.server.up;
     await this.stop();
     const tail: string[] = [];
@@ -159,7 +171,7 @@ export class BoxEngine implements Engine {
       if (tail.length > 40) tail.shift();
       this.cfg.log?.(line);
     });
-    const proc = box.run("/usr/bin/sd-server", args, { env: this.cfg.env, cwd: "/models", onStdout: take, onStderr: take });
+    const proc = box.run("/usr/bin/sd-server", args, { env, cwd: "/models", onStdout: take, onStderr: take });
     let exited: string | null = null;
     proc.then((code) => { exited = `退出码 ${code}`; }, (e) => { exited = String(e); });
     const up = (async () => {
@@ -244,7 +256,7 @@ export class BoxEngine implements Engine {
     on({ stage: "放大" });
     const take = lines((line) => this.cfg.log?.(line));
     const proc = box.run("/usr/bin/sd-cli", ["-M", "upscale", "--upscale-model", `/models/${model}`, "-i", input, "-o", output],
-      { env: this.cfg.env, cwd: "/models", onStdout: take, onStderr: take });
+      { env: tierEnv(this.cfg.vram()), cwd: "/models", onStdout: take, onStderr: take });
     const stop = () => { proc.kill().catch(() => {}); };
     signal.addEventListener("abort", stop, { once: true });
     try {

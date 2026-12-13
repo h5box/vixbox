@@ -26,8 +26,8 @@
   - 矩阵乘核：`sh repo/engine/bench/wgsl-gen.sh <打好补丁的 ggml>` 展开着色器 → 静态服务
     `engine/bench/` → Windows `node.exe bench.mjs <gemm.html?shapes=…> <Chrome 目录> <输出>`；
     盒里 `test-backend-ops -o MUL_MAT`
-  - GPU 计时版：`SD_SRC=engine/src-prof SD_CMAKE_ARGS=-DGGML_WEBGPU_GPU_PROFILE=ON` 跑 build-sd.sh，
-    sd-cli 结束时打各着色器耗时
+  - GPU 计时版：`SD_SRC=engine/src-prof SD_CMAKE_ARGS=-DGGML_WEBGPU_GPU_PROFILE=ON` 跑 build-sd.sh
+    （经 run.sh 时 `H5BOX_DOCKER_ARGS` 加 `-e SD_SRC -e SD_CMAKE_ARGS`），sd-cli 结束时打各着色器耗时
   - 前端（本机）：`cd web && npm test && npm run build`
 
 ## 项目目录树
@@ -63,6 +63,8 @@ flowchart TB
 - 权重、模型文件、生成图不入库；清单（来源、修订、大小、SHA-256）入库。
 - 界面不硬编码模型、档位、参数 id：都按本地服务给的 schema 走（同 imagine）。
 - 不看、不外发用户的生成内容与提示词；测试图自备。
+- sd.cpp 补丁里的显存字节量用 `uint64_t`（wasm32 的 size_t 只有 4 GiB）；只有单块缓冲的大小用 size_t，
+  在分配处检查能放下。显存经 `sd_backend_dev_memory` 取（ggml-webgpu 给 64 位）。
 - 工作站上吃多核的命令（编译、回归）经 `~/h5box-toolchain/w11-regress/with-lock.mjs` 排队（机器上还有别的任务），
   容器加 `--cpuset-cpus 0-15`；别的目录只读。
 
@@ -72,7 +74,7 @@ flowchart TB
 - 12-12 21:36 HF 令牌（细粒度，只对个人账号）存工作站 `.secret/hf_token`；账号尚无组织，上传前问清放哪。
 - 12-12 21:52 原生 VAE 解码 1024² 计算缓冲 4.6 GB：浏览器必须 `--vae-tiling`。
 - 12-12 21:58 这台 Chrome 的 WebGPU maxBufferSize 2 GiB，ggml-webgpu 拿它当显存：补丁加 `GGML_WEBGPU_MEMORY_MIB`
-  由页面给。wasm32 的 size_t 把显存记账封顶 4 GiB（4.2 GiB 的文件显示成 206 MiB）。
+  由页面按显存档给（`web/src/local/box.ts`）；WebGPU 问不到显存多大，档位由用户在模型文件面板选。
 - 12-12 23:45 WebGPU 不需要 F32 精度补丁（512² 加不加 PSNR 无差）；日后黑图 / NaN 先查 FF 下投影、to_out 的 f16 溢出。
 - 12-13 02:05 选型定 DiT AD-Q4_K + 编码器 IQ4_XS 去头（3882 MiB，进 4 GiB），双种子 LPIPS 见设计 3.1。
 - 12-13 02:41 浏览器里崩在调度器拷贝断言（`ggml_are_same_layout`）多半是 WebGPU 缺算子、图被切碎：先跑
@@ -80,6 +82,7 @@ flowchart TB
 - 12-13 03:00 h5box 的 `{type:'opfs'}` 挂载只在挂上时读一遍目录，页面后来写进 OPFS 的文件盒里看不到
   （`invalidate()` 对它无效）：权重组合变了 `local/box.ts` 重挂 /models。
 - 12-13 07:05 用户定默认分辨率 512²；档位改成 快 512² / 标准 768² / 高清 1024²，去掉 1312²。
-- 12-13 09:10 提速后 512² 一张约 24 s（之前 104 s）：大分块矩阵乘补丁 + 预算给 4096（=记账上限，不设预算）+
-  预览改投影。DiT 已占满 4 GiB 记账，再加要显存的东西（TAE 预览、大计算缓冲）它就被挤出、每步分段重读：
-  先看日志有没有 `segmented execution`。用户定 subgroup-matrix 先放（Chrome 默认不开）。详见设计 4.1。
+- 12-13 09:10 用户定 subgroup-matrix 先放（Chrome 默认不开）。预算装不下 DiT 时每步分段重读（一张慢 2–3 倍）：
+  先看日志有没有 `segmented execution`。
+- 12-13 12:40 记账改 64 位后 4096 是真 4 GiB 预算（DiT 分 34 段）。预算大过实际空闲显存时驱动换页、不报错，
+  VAE 解码 3 s → 17 s：先看 `nvidia-smi.exe` 峰值。详见设计 4.1。

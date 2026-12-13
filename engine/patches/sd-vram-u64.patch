@@ -1,0 +1,2923 @@
+diff --git a/src/conditioning/conditioner.h b/src/conditioning/conditioner.h
+index 316ef7b..ad83846 100644
+--- a/src/conditioning/conditioner.h
++++ b/src/conditioning/conditioner.h
+@@ -124,10 +124,10 @@ public:
+                                               const ConditionerParams& conditioner_params) = 0;
+     virtual void get_param_tensors(std::map<std::string, ggml_tensor*>& tensors)           = 0;
+     virtual void get_param_tensor_ops(std::map<ggml_tensor*, enum ggml_op>& tensor_ops) {}
+-    virtual void set_max_graph_vram_bytes(size_t max_vram_bytes) {}
++    virtual void set_max_graph_vram_bytes(uint64_t max_vram_bytes) {}
+     virtual void set_runtime_backends(const std::vector<ggml_backend_t>& backends) {}
+     virtual void set_graph_cut_layer_split_enabled(bool enabled) {}
+-    virtual void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) {}
++    virtual void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) {}
+     virtual void get_layer_split_param_tensors(std::map<std::string, ggml_tensor*>& tensors) {}
+     virtual void for_each_runner(const std::function<void(GGMLRunner&)>& visit) = 0;
+     void set_attention_type(SDAttentionType type);
+diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
+index 6ec14be..1d7ad7f 100644
+--- a/src/conditioning/conditioner.hpp
++++ b/src/conditioning/conditioner.hpp
+@@ -83,7 +83,7 @@ struct FrozenCLIPEmbedderWithCustomWords : public Conditioner {
+         }
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) override {
+         text_model->set_max_graph_vram_bytes(max_vram_bytes);
+         if (sd_version_is_sdxl(version)) {
+             text_model2->set_max_graph_vram_bytes(max_vram_bytes);
+@@ -104,7 +104,7 @@ struct FrozenCLIPEmbedderWithCustomWords : public Conditioner {
+         }
+     }
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override {
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override {
+         text_model->set_graph_cut_layer_split_backend_vram_limits(limits);
+         if (sd_version_is_sdxl(version)) {
+             text_model2->set_graph_cut_layer_split_backend_vram_limits(limits);
+@@ -581,7 +581,7 @@ struct SD3CLIPEmbedder : public Conditioner {
+         }
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) override {
+         if (clip_l) {
+             clip_l->set_max_graph_vram_bytes(max_vram_bytes);
+         }
+@@ -617,7 +617,7 @@ struct SD3CLIPEmbedder : public Conditioner {
+         }
+     }
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override {
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override {
+         if (clip_l) {
+             clip_l->set_graph_cut_layer_split_backend_vram_limits(limits);
+         }
+@@ -1021,7 +1021,7 @@ struct FluxCLIPEmbedder : public Conditioner {
+         }
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) override {
+         if (clip_l) {
+             clip_l->set_max_graph_vram_bytes(max_vram_bytes);
+         }
+@@ -1048,7 +1048,7 @@ struct FluxCLIPEmbedder : public Conditioner {
+         }
+     }
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override {
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override {
+         if (clip_l) {
+             clip_l->set_graph_cut_layer_split_backend_vram_limits(limits);
+         }
+@@ -1315,7 +1315,7 @@ struct T5CLIPEmbedder : public Conditioner {
+         }
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) override {
+         if (t5) {
+             t5->set_max_graph_vram_bytes(max_vram_bytes);
+         }
+@@ -1333,7 +1333,7 @@ struct T5CLIPEmbedder : public Conditioner {
+         }
+     }
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override {
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override {
+         if (t5) {
+             t5->set_graph_cut_layer_split_backend_vram_limits(limits);
+         }
+@@ -1532,7 +1532,7 @@ struct MiniT2IConditioner : public Conditioner {
+         }
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) override {
+         if (t5) {
+             t5->set_max_graph_vram_bytes(max_vram_bytes);
+         }
+@@ -1550,7 +1550,7 @@ struct MiniT2IConditioner : public Conditioner {
+         }
+     }
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override {
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override {
+         if (t5) {
+             t5->set_graph_cut_layer_split_backend_vram_limits(limits);
+         }
+@@ -1687,7 +1687,7 @@ struct AnimaConditioner : public Conditioner {
+         llm->get_param_tensor_ops(tensor_ops);
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) override {
+         llm->set_max_graph_vram_bytes(max_vram_bytes);
+     }
+ 
+@@ -1699,7 +1699,7 @@ struct AnimaConditioner : public Conditioner {
+         llm->set_graph_cut_layer_split_enabled(enabled);
+     }
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override {
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override {
+         llm->set_graph_cut_layer_split_backend_vram_limits(limits);
+     }
+ 
+@@ -1835,10 +1835,10 @@ struct MingImageEmbedder : public Conditioner {
+         text_model->get_param_tensors(tensors, prefix);
+     }
+     void for_each_runner(const std::function<void(GGMLRunner&)>& visit) override { visit(*text_model); }
+-    void set_max_graph_vram_bytes(size_t bytes) override { text_model->set_max_graph_vram_bytes(bytes); }
++    void set_max_graph_vram_bytes(uint64_t bytes) override { text_model->set_max_graph_vram_bytes(bytes); }
+     void set_runtime_backends(const std::vector<ggml_backend_t>& backends) override { text_model->set_runtime_backends(backends); }
+     void set_graph_cut_layer_split_enabled(bool enabled) override { text_model->set_graph_cut_layer_split_enabled(enabled); }
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override { text_model->set_graph_cut_layer_split_backend_vram_limits(limits); }
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override { text_model->set_graph_cut_layer_split_backend_vram_limits(limits); }
+     void set_scale_overrides(float linear, float attention) override { text_model->set_scale_overrides(linear, attention); }
+     void set_weight_adapter(const std::shared_ptr<WeightAdapter>& adapter) override { text_model->set_weight_adapter(adapter); }
+     void runner_end() override { text_model->runner_end(); }
+@@ -2023,7 +2023,7 @@ struct LLaDAImageEmbedder : public Conditioner {
+         }
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) override {
+         llm->set_max_graph_vram_bytes(max_vram_bytes);
+         query_former->set_max_graph_vram_bytes(max_vram_bytes);
+         text_projection->set_max_graph_vram_bytes(max_vram_bytes);
+@@ -2040,7 +2040,7 @@ struct LLaDAImageEmbedder : public Conditioner {
+         llm->set_graph_cut_layer_split_enabled(enabled);
+     }
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override {
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override {
+         llm->set_graph_cut_layer_split_backend_vram_limits(limits);
+     }
+ 
+@@ -2220,7 +2220,7 @@ struct LTXAVEmbedder : public Conditioner {
+         connectors->set_scale_overrides(linear_scale, attn_scale);
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) override {
+         llm->set_max_graph_vram_bytes(max_vram_bytes);
+         projector->set_max_graph_vram_bytes(max_vram_bytes);
+         connectors->set_max_graph_vram_bytes(max_vram_bytes);
+@@ -2238,7 +2238,7 @@ struct LTXAVEmbedder : public Conditioner {
+         connectors->set_graph_cut_layer_split_enabled(enabled);
+     }
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override {
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override {
+         llm->set_graph_cut_layer_split_backend_vram_limits(limits);
+         projector->set_graph_cut_layer_split_backend_vram_limits(limits);
+         connectors->set_graph_cut_layer_split_backend_vram_limits(limits);
+diff --git a/src/conditioning/llm_conditioner.cpp b/src/conditioning/llm_conditioner.cpp
+index 93346b0..5826471 100644
+--- a/src/conditioning/llm_conditioner.cpp
++++ b/src/conditioning/llm_conditioner.cpp
+@@ -209,7 +209,7 @@ struct LLMEmbedder : public Conditioner {
+         llm->get_param_tensor_ops(tensor_ops);
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) override {
+         llm->set_max_graph_vram_bytes(max_vram_bytes);
+         if (ph3_connector) {
+             ph3_connector->set_max_graph_vram_bytes(max_vram_bytes);
+@@ -250,7 +250,7 @@ struct LLMEmbedder : public Conditioner {
+         }
+     }
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) override {
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) override {
+         if (llm) {
+             llm->set_graph_cut_layer_split_backend_vram_limits(limits);
+         }
+diff --git a/src/core/compute_workspace.cpp b/src/core/compute_workspace.cpp
+index 7ad0f0d..0587935 100644
+--- a/src/core/compute_workspace.cpp
++++ b/src/core/compute_workspace.cpp
+@@ -105,7 +105,7 @@ namespace sd {
+             return false;
+         }
+         for (const auto& size : measurement.buffers) {
+-            const size_t retained = bytes(size.backend);
++            const uint64_t retained = bytes(size.backend);
+             if (retained > size.bytes) {
+                 LOG_DEBUG("releasing workspace to fit the memory budget on %s (retained %.2f MiB, required %.2f MiB)",
+                           ggml_backend_name(size.backend), retained / (1024.0 * 1024.0), size.bytes / (1024.0 * 1024.0));
+@@ -137,11 +137,11 @@ namespace sd {
+         if (scheduler_ == nullptr) {
+             return AllocStatus::AllocFailed;
+         }
+-        size_t host_bytes = 0;
++        uint64_t host_bytes = 0;
+         for (const auto& size : measurement.buffers) {
+             if (sd_backend_is_cpu(size.backend)) {
+                 const auto pending = size.bytes - std::min(size.bytes, bytes(size.backend));
+-                host_bytes += std::min(pending, SIZE_MAX - host_bytes);
++                host_bytes += std::min(pending, UINT64_MAX - host_bytes);
+             }
+         }
+         if (ensure_host_memory && !ensure_host_memory(host_bytes, false))
+@@ -372,7 +372,7 @@ namespace sd {
+             const int n_backends = ggml_backend_sched_get_n_backends(scheduler_);
+             for (int i = 0; i < n_backends; ++i) {
+                 auto backend      = ggml_backend_sched_get_backend(scheduler_, i);
+-                const size_t size = bytes(backend);
++                const uint64_t size = bytes(backend);
+                 if (size == 0) {
+                     continue;
+                 }
+@@ -389,7 +389,7 @@ namespace sd {
+         return true;
+     }
+ 
+-    size_t ComputeWorkspace::bytes(ggml_backend_t backend) const {
++    uint64_t ComputeWorkspace::bytes(ggml_backend_t backend) const {
+         if (scheduler_ == nullptr)
+             return 0;
+         // The scheduler asserts on a backend it does not hold, such as another session's device.
+diff --git a/src/core/compute_workspace.h b/src/core/compute_workspace.h
+index 7548b70..608fbf4 100644
+--- a/src/core/compute_workspace.h
++++ b/src/core/compute_workspace.h
+@@ -10,11 +10,11 @@
+ #include "ggml-backend.h"
+ 
+ namespace sd {
+-    using CheckHostMemory = std::function<bool(size_t bytes, bool require_available)>;
++    using CheckHostMemory = std::function<bool(uint64_t bytes, bool require_available)>;
+ 
+     struct BackendBufferSize {
+         ggml_backend_t backend = nullptr;
+-        size_t bytes           = 0;
++        uint64_t bytes           = 0;
+     };
+ 
+     class ComputeWorkspace {
+@@ -24,7 +24,7 @@ namespace sd {
+         ggml_backend_sched_t scheduler_ = nullptr;
+         size_t scheduler_capacity_      = 0;
+         bool active_                    = false;
+-        std::vector<size_t> peak_scheduler_bytes_;
++        std::vector<uint64_t> peak_scheduler_bytes_;
+         struct CachedMeasurement {
+             std::vector<uint8_t> key;
+             std::vector<BackendBufferSize> buffers;
+@@ -64,7 +64,7 @@ namespace sd {
+         bool active() const { return active_; }
+         ggml_backend_sched_t scheduler() const { return scheduler_; }
+         ggml_backend_t cpu_backend() const { return cpu_backend_; }
+-        size_t bytes(ggml_backend_t backend) const;
++        uint64_t bytes(ggml_backend_t backend) const;
+     };
+ }
+ 
+diff --git a/src/core/execution_engine.cpp b/src/core/execution_engine.cpp
+index 699a669..e2010d2 100644
+--- a/src/core/execution_engine.cpp
++++ b/src/core/execution_engine.cpp
+@@ -46,7 +46,7 @@ namespace sd {
+         const GraphCutPlan& resolve_graph_cut_plan(ggml_cgraph* graph);
+         bool assign_graph_cut_layer_split_backends(ggml_cgraph* graph);
+         ComputeWorkspace::Measurement measure(ggml_cgraph* graph, const std::unordered_set<const ggml_tensor*>* external_outputs = nullptr);
+-        std::vector<DeviceMemoryRequest> memory_requests(const std::vector<BackendBufferSize>& sizes, size_t pending_cache_bytes) const;
++        std::vector<DeviceMemoryRequest> memory_requests(const std::vector<BackendBufferSize>& sizes, uint64_t pending_cache_bytes) const;
+         bool fits(const std::vector<DeviceMemoryRequest>& requests, const std::vector<ggml_tensor*>& params, DeviceMemoryCheck check) const;
+         bool execute_segment(ggml_cgraph* graph, int n_threads, SegmentWeightPipeline& weights);
+         bool execute_graph(ggml_cgraph* graph, int n_threads, bool no_return, const std::function<bool()>& read_outputs);
+@@ -56,7 +56,7 @@ namespace sd {
+             failure_             = status;
+             last_compute_status_ = status == AllocStatus::Failed ? GGML_STATUS_FAILED : GGML_STATUS_ALLOC_FAILED;
+         }
+-        size_t retained_runtime_buffer_bytes(ggml_backend_t backend) const { return session_.resident_bytes(backend); }
++        uint64_t retained_runtime_buffer_bytes(ggml_backend_t backend) const { return session_.resident_bytes(backend); }
+         void sync_runtime_residency() { engine_.sync_residency(session_); }
+ 
+     public:
+@@ -93,7 +93,7 @@ namespace sd {
+             return true;
+         }
+         auto buft       = ggml_backend_get_default_buffer_type(backend);
+-        size_t max_size = ggml_backend_buft_get_max_size(buft);
++        uint64_t max_size = ggml_backend_buft_get_max_size(buft);
+         if (max_size == SIZE_MAX) {
+             return true;
+         }
+@@ -111,8 +111,8 @@ namespace sd {
+         return true;
+     }
+ 
+-    static size_t add_bytes(size_t a, size_t b) {
+-        return b > SIZE_MAX - a ? SIZE_MAX : a + b;
++    static uint64_t add_bytes(uint64_t a, uint64_t b) {
++        return b > UINT64_MAX - a ? UINT64_MAX : a + b;
+     }
+ 
+     ggml_tensor* GraphExecution::canonical_param_tensor(ggml_tensor* tensor) {
+@@ -413,7 +413,7 @@ namespace sd {
+         auto assign_nodes = [&](ggml_backend_sched_t scheduler, ggml_cgraph* copy) {
+             pin_multi_device_nodes(scheduler, copy, graph);
+         };
+-        auto ensure_host_memory = [&](size_t bytes, bool require_available) {
++        auto ensure_host_memory = [&](uint64_t bytes, bool require_available) {
+             return manager_ == nullptr || manager_->residency().ensure_host_memory(bytes, task_.weights, 0, require_available);
+         };
+         // Whole-graph probes can be much larger than any segment that will actually run.
+@@ -423,14 +423,14 @@ namespace sd {
+ 
+     std::vector<DeviceMemoryRequest> GraphExecution::memory_requests(
+         const std::vector<BackendBufferSize>& sizes,
+-        size_t pending_cache_bytes) const {
++        uint64_t pending_cache_bytes) const {
+         std::vector<DeviceMemoryRequest> requests;
+         for (const auto& size : sizes) {
+-            const size_t retained    = retained_runtime_buffer_bytes(size.backend);
+-            const size_t reusable    = session_.workspace_.bytes(size.backend);
+-            const size_t cache_bytes = size.backend == session_.backend_ ? pending_cache_bytes : 0;
+-            const size_t pending     = add_bytes(size.bytes > reusable ? size.bytes - reusable : 0, cache_bytes);
+-            size_t limit             = session_.max_backend_bytes_;
++            const uint64_t retained    = retained_runtime_buffer_bytes(size.backend);
++            const uint64_t reusable    = session_.workspace_.bytes(size.backend);
++            const uint64_t cache_bytes = size.backend == session_.backend_ ? pending_cache_bytes : 0;
++            const uint64_t pending     = add_bytes(size.bytes > reusable ? size.bytes - reusable : 0, cache_bytes);
++            uint64_t limit             = session_.max_backend_bytes_;
+             if (is_multi_device()) {
+                 size_t index = 0;
+                 if (size.backend != session_.backend_) {
+@@ -568,7 +568,7 @@ namespace sd {
+                 segmented = true;
+             } else if (can_segment) {
+                 // Planning headroom absorbs allocation estimate drift; execution keeps the normal limits.
+-                constexpr size_t planning_headroom = 128ULL * 1024ULL * 1024ULL;
++                constexpr uint64_t planning_headroom = 128ULL * 1024ULL * 1024ULL;
+                 auto requests                      = memory_requests(full_measurement.buffers, session_.cache_.pending_bytes(graph));
+                 for (auto& request : requests) {
+                     if (request.pending_allocation_bytes != 0) {
+@@ -612,7 +612,7 @@ namespace sd {
+         size_t ready = segment_progress.active() ? weights.ready_prefix(0) : 0;
+         segment_progress.weights_ready(ready);
+ 
+-        std::map<ggml_backend_t, size_t> peak_compute_bytes;
++        std::map<ggml_backend_t, uint64_t> peak_compute_bytes;
+         auto track_compute_buffer = [&](ggml_backend_t backend) {
+             if (backend != nullptr) {
+                 auto& peak = peak_compute_bytes[backend];
+@@ -678,8 +678,8 @@ namespace sd {
+                 last_compute_status_ = GGML_STATUS_ALLOC_FAILED;
+                 return fail_segment("workspace preparation");
+             }
+-            const size_t cut_bytes = last ? 0 : session_.cut_cache_.estimate_output_bytes(graph, segment);
+-            size_t new_cache_bytes = add_bytes(cut_bytes, session_.cache_.pending_bytes(segment_graph));
++            const uint64_t cut_bytes = last ? 0 : session_.cut_cache_.estimate_output_bytes(graph, segment);
++            uint64_t new_cache_bytes = add_bytes(cut_bytes, session_.cache_.pending_bytes(segment_graph));
+             auto ensure_capacity   = [&]() {
+                 sync_runtime_residency();
+                 auto requests = memory_requests(measurement.buffers, new_cache_bytes);
+@@ -730,8 +730,8 @@ namespace sd {
+                 return fail_segment("output cache allocation");
+             }
+             new_cache_bytes         = add_bytes(last ? 0 : session_.cut_cache_.estimate_output_bytes(graph, segment), session_.cache_.pending_bytes(segment_graph));
+-            auto ensure_host_memory = [&](size_t bytes, bool require_available) {
+-                size_t device_commit = 0;
++            auto ensure_host_memory = [&](uint64_t bytes, bool require_available) {
++                uint64_t device_commit = 0;
+ #ifdef _WIN32
+                 if (!require_available) {
+                     for (const auto& size : measurement.buffers) {
+@@ -828,10 +828,10 @@ namespace sd {
+         GGML_ASSERT(backend_ != nullptr);
+     }
+ 
+-    size_t ExecutionSession::resident_bytes(ggml_backend_t backend) const {
+-        size_t bytes = workspace_.bytes(backend);
++    uint64_t ExecutionSession::resident_bytes(ggml_backend_t backend) const {
++        uint64_t bytes = workspace_.bytes(backend);
+         if (backend == backend_) {
+-            const auto add = [](size_t a, size_t b) { return b > SIZE_MAX - a ? SIZE_MAX : a + b; };
++            const auto add = [](uint64_t a, uint64_t b) { return b > UINT64_MAX - a ? UINT64_MAX : a + b; };
+             bytes          = add(bytes, cache_.resident_bytes(ggml_backend_get_device(backend)));
+             bytes          = add(bytes, cut_cache_.resident_bytes(ggml_backend_get_device(backend)));
+         }
+@@ -847,7 +847,7 @@ namespace sd {
+         }
+     }
+ 
+-    void ExecutionSession::set_backend_limits(const std::vector<size_t>& limits) {
++    void ExecutionSession::set_backend_limits(const std::vector<uint64_t>& limits) {
+         backend_limits_ = limits;
+         weight_assignments_.clear();
+         node_assignments_.clear();
+@@ -936,14 +936,14 @@ namespace sd {
+         }
+     }
+ 
+-    size_t ExecutionEngine::idle_workspace_bytes(uintptr_t owner_id, ggml_backend_t backend) const {
+-        size_t bytes = 0;
++    uint64_t ExecutionEngine::idle_workspace_bytes(uintptr_t owner_id, ggml_backend_t backend) const {
++        uint64_t bytes = 0;
+         for (const auto& entry : sessions_) {
+             const auto& session = *entry.second;
+             if (session.owner_id() == owner_id || session.executing_ || session.workspace_.active())
+                 continue;
+-            const size_t size = session.workspace_.bytes(backend);
+-            bytes             = size > SIZE_MAX - bytes ? SIZE_MAX : bytes + size;
++            const uint64_t size = session.workspace_.bytes(backend);
++            bytes             = size > UINT64_MAX - bytes ? UINT64_MAX : bytes + size;
+         }
+         return bytes;
+     }
+diff --git a/src/core/execution_engine.h b/src/core/execution_engine.h
+index 55bf9fb..45454cc 100644
+--- a/src/core/execution_engine.h
++++ b/src/core/execution_engine.h
+@@ -51,21 +51,21 @@ namespace sd {
+         ComputeWorkspace workspace_;
+         std::unordered_set<ggml_tensor*> params_;
+         std::vector<ggml_backend_t> extra_backends_;
+-        size_t max_backend_bytes_ = 0;
++        uint64_t max_backend_bytes_ = 0;
+         bool layer_split_enabled_ = false;
+-        std::vector<size_t> backend_limits_;
++        std::vector<uint64_t> backend_limits_;
+         ggml_graph_cut::PlanCache plan_cache_;
+         std::unordered_map<const ggml_tensor*, ggml_backend_t> weight_assignments_;
+         std::unordered_map<const ggml_tensor*, ggml_backend_t> node_assignments_;
+         bool primary_notice_logged_ = false;
+-        std::map<ggml_backend_t, size_t> logged_compute_bytes_;
++        std::map<ggml_backend_t, uint64_t> logged_compute_bytes_;
+         size_t logged_segment_count_ = 0;
+         bool started_                = false;
+         bool executing_              = false;
+         bool segmented_compute_      = false;
+         bool prefetch_enabled_       = false;
+ 
+-        size_t resident_bytes(ggml_backend_t backend) const;
++        uint64_t resident_bytes(ggml_backend_t backend) const;
+         uintptr_t owner_id() const { return reinterpret_cast<uintptr_t>(this); }
+ 
+     public:
+@@ -76,12 +76,12 @@ namespace sd {
+         RunnerCache& cache() { return cache_; }
+         bool started() const { return started_; }
+         bool can_segment_graph() const { return segmented_compute_ && extra_backends_.empty(); }
+-        size_t compute_bytes() const { return workspace_.bytes(backend_); }
+-        size_t max_backend_bytes() const { return max_backend_bytes_; }
++        uint64_t compute_bytes() const { return workspace_.bytes(backend_); }
++        uint64_t max_backend_bytes() const { return max_backend_bytes_; }
+         void clear_plan_cache() { plan_cache_.graph_cut_plans.clear(); }
+-        void set_max_backend_bytes(size_t bytes) { max_backend_bytes_ = bytes; }
++        void set_max_backend_bytes(uint64_t bytes) { max_backend_bytes_ = bytes; }
+         void set_layer_split_enabled(bool enabled);
+-        void set_backend_limits(const std::vector<size_t>& limits);
++        void set_backend_limits(const std::vector<uint64_t>& limits);
+         void set_runtime_backends(const std::vector<ggml_backend_t>& backends);
+     };
+ 
+@@ -104,7 +104,7 @@ namespace sd {
+         // Graphs, input data and output callbacks remain borrowed until execute returns.
+         ComputeResult execute(ExecutionSession& session, const ComputeTask& task);
+ 
+-        size_t idle_workspace_bytes(uintptr_t owner_id, ggml_backend_t backend) const override;
++        uint64_t idle_workspace_bytes(uintptr_t owner_id, ggml_backend_t backend) const override;
+         bool release_idle_workspaces(uintptr_t owner_id, const std::function<bool()>& fits) override;
+     };
+ }
+diff --git a/src/core/ggml_extend_backend.cpp b/src/core/ggml_extend_backend.cpp
+index cce6d1d..04e0762 100644
+--- a/src/core/ggml_extend_backend.cpp
++++ b/src/core/ggml_extend_backend.cpp
+@@ -717,25 +717,43 @@ void sd_backend_clear_buffer_cache(ggml_backend_t backend) {
+     }
+ }
+ 
+-bool sd_backend_get_buffer_cache_memory(ggml_backend_dev_t device, size_t& free_bytes, size_t& total_bytes, size_t& cached_bytes) {
++void sd_backend_dev_memory(ggml_backend_dev_t device, uint64_t* free_bytes, uint64_t* total_bytes) {
++    auto reg           = ggml_backend_dev_backend_reg(device);
++    using GetMemoryU64 = void (*)(ggml_backend_dev_t, uint64_t*, uint64_t*);
++    auto fn            = reg != nullptr ? reinterpret_cast<GetMemoryU64>(ggml_backend_reg_get_proc_address(reg, "ggml_backend_dev_get_memory_u64")) : nullptr;
++    if (fn != nullptr) {
++        fn(device, free_bytes, total_bytes);
++        return;
++    }
++    size_t free = 0, total = 0;
++    ggml_backend_dev_memory(device, &free, &total);
++    *free_bytes  = free;
++    *total_bytes = total;
++}
++
++bool sd_backend_get_buffer_cache_memory(ggml_backend_dev_t device, uint64_t& free_bytes, uint64_t& total_bytes, uint64_t& cached_bytes) {
+     auto reg                   = ggml_backend_dev_backend_reg(device);
+     using GetBufferCacheMemory = void (*)(ggml_backend_dev_t, size_t*, size_t*, size_t*);
+     auto fn                    = reinterpret_cast<GetBufferCacheMemory>(ggml_backend_reg_get_proc_address(reg, "ggml_backend_get_buffer_cache_memory"));
+     if (fn == nullptr) {
+-        ggml_backend_dev_memory(device, &free_bytes, &total_bytes);
++        sd_backend_dev_memory(device, &free_bytes, &total_bytes);
+         cached_bytes = 0;
+         return false;
+     }
+-    fn(device, &free_bytes, &total_bytes, &cached_bytes);
++    size_t free = 0, total = 0, cached = 0;
++    fn(device, &free, &total, &cached);
++    free_bytes   = free;
++    total_bytes  = total;
++    cached_bytes = cached;
+     return true;
+ }
+ 
+-void sd_backend_set_buffer_cache_limit(ggml_backend_dev_t device, size_t bytes) {
++void sd_backend_set_buffer_cache_limit(ggml_backend_dev_t device, uint64_t bytes) {
+     auto reg                  = ggml_backend_dev_backend_reg(device);
+     using SetBufferCacheLimit = void (*)(ggml_backend_dev_t, size_t);
+     auto fn                   = reinterpret_cast<SetBufferCacheLimit>(ggml_backend_reg_get_proc_address(reg, "ggml_backend_set_buffer_cache_limit"));
+     if (fn != nullptr) {
+-        fn(device, bytes);
++        fn(device, static_cast<size_t>(std::min<uint64_t>(bytes, SIZE_MAX)));
+     }
+ }
+ 
+diff --git a/src/core/ggml_extend_backend.h b/src/core/ggml_extend_backend.h
+index 30e07d8..1ac98ee 100644
+--- a/src/core/ggml_extend_backend.h
++++ b/src/core/ggml_extend_backend.h
+@@ -106,8 +106,11 @@ ggml_backend_t sd_backend_cpu_init();
+ bool sd_backend_cpu_set_n_threads(ggml_backend_t backend_cpu, int n_threads);
+ void sd_backend_set_buffer_cache_enabled(ggml_backend_t backend, bool enabled);
+ void sd_backend_clear_buffer_cache(ggml_backend_t backend);
+-bool sd_backend_get_buffer_cache_memory(ggml_backend_dev_t device, size_t& free_bytes, size_t& total_bytes, size_t& cached_bytes);
+-void sd_backend_set_buffer_cache_limit(ggml_backend_dev_t device, size_t bytes);
++// Device memory in 64 bits: ggml_backend_dev_memory reports size_t, which caps it at 4 GiB on a 32-bit host (wasm32).
++// A backend that knows more exposes "ggml_backend_dev_get_memory_u64".
++void sd_backend_dev_memory(ggml_backend_dev_t device, uint64_t* free_bytes, uint64_t* total_bytes);
++bool sd_backend_get_buffer_cache_memory(ggml_backend_dev_t device, uint64_t& free_bytes, uint64_t& total_bytes, uint64_t& cached_bytes);
++void sd_backend_set_buffer_cache_limit(ggml_backend_dev_t device, uint64_t bytes);
+ ggml_backend_buffer_t sd_backend_try_alloc_buffer_from_cache(ggml_backend_buffer_type_t buft, size_t bytes);
+ 
+ std::string sd_backend_resolve_name(const std::string& name);
+diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
+index 6fbdb28..f31877b 100644
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -275,9 +275,9 @@ std::optional<sd::Tensor<float>> GGMLRunner::compute_with_token_tiles(
+     }
+ 
+     const auto manager       = residency_manager.lock();
+-    const size_t context_cap = manager ? manager->context_vram_limit(runtime_backend) : 0;
+-    const size_t runner_cap  = execution_session_.max_backend_bytes();
+-    const size_t budget      = context_cap && runner_cap ? std::min(context_cap, runner_cap) : std::max(context_cap, runner_cap);
++    const uint64_t context_cap = manager ? manager->context_vram_limit(runtime_backend) : 0;
++    const uint64_t runner_cap  = execution_session_.max_backend_bytes();
++    const uint64_t budget      = context_cap && runner_cap ? std::min(context_cap, runner_cap) : std::max(context_cap, runner_cap);
+     const bool cached        = token_tile_hint_ && token_tile_hint_->budget == budget && token_tile_hint_->shape_key == shape_key &&
+                                (token_tile_hint_->rows == 0 ||
+                                 (token_tile_hint_->rows >= smallest_tile && token_tile_hint_->rows <= largest_tile &&
+@@ -392,7 +392,7 @@ void GGMLRunner::set_graph_cut_layer_split_enabled(bool enabled) {
+     execution_session_.set_layer_split_enabled(enabled);
+ }
+ 
+-void GGMLRunner::set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) {
++void GGMLRunner::set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits) {
+     execution_session_.set_backend_limits(limits);
+ }
+ 
+diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
+index 113e10a..04a5613 100644
+--- a/src/core/ggml_runner.h
++++ b/src/core/ggml_runner.h
+@@ -148,7 +148,7 @@ private:
+ 
+     struct TokenTileHint {
+         std::vector<int64_t> shape_key;
+-        size_t budget = 0;
++        uint64_t budget = 0;
+         int64_t rows  = 0;
+     };
+     std::optional<TokenTileHint> token_tile_hint_;
+@@ -257,7 +257,7 @@ protected:
+         int64_t smallest_tile,
+         int n_threads);
+ 
+-    size_t reusable_compute_buffer_bytes() const {
++    uint64_t reusable_compute_buffer_bytes() const {
+         return execution_session_.compute_bytes();
+     }
+ 
+@@ -376,13 +376,13 @@ public:
+         weight_adapter = adapter;
+     }
+ 
+-    void set_max_graph_vram_bytes(size_t max_vram_bytes) {
++    void set_max_graph_vram_bytes(uint64_t max_vram_bytes) {
+         execution_session_.set_max_backend_bytes(max_vram_bytes);
+     }
+ 
+     void set_graph_cut_layer_split_enabled(bool enabled);
+ 
+-    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits);
++    void set_graph_cut_layer_split_backend_vram_limits(const std::vector<uint64_t>& limits);
+ 
+     void set_runtime_backends(const std::vector<ggml_backend_t>& backends);
+ };
+diff --git a/src/core/layer_split_partition.cpp b/src/core/layer_split_partition.cpp
+index 6429c66..544bd34 100644
+--- a/src/core/layer_split_partition.cpp
++++ b/src/core/layer_split_partition.cpp
+@@ -7,6 +7,7 @@
+ #include <unordered_set>
+ #include <utility>
+ 
++#include "core/ggml_extend_backend.h"
+ #include "core/util.h"
+ 
+ namespace sd {
+@@ -64,9 +65,9 @@ namespace sd {
+         return name != nullptr ? name : "unknown";
+     }
+ 
+-    static size_t graph_cut_layer_split_backend_vram_limit(const std::vector<size_t>& backend_vram_limits,
++    static uint64_t graph_cut_layer_split_backend_vram_limit(const std::vector<uint64_t>& backend_vram_limits,
+                                                            size_t backend_index,
+-                                                           size_t primary_backend_vram_limit) {
++                                                           uint64_t primary_backend_vram_limit) {
+         if (backend_index < backend_vram_limits.size()) {
+             return backend_vram_limits[backend_index];
+         }
+@@ -131,8 +132,8 @@ namespace sd {
+                                          ggml_cgraph* gf,
+                                          const sd::ggml_graph_cut::Plan& plan,
+                                          const std::vector<ggml_backend_t>& split_backends,
+-                                         const std::vector<size_t>& backend_vram_limits,
+-                                         size_t primary_backend_vram_limit,
++                                         const std::vector<uint64_t>& backend_vram_limits,
++                                         uint64_t primary_backend_vram_limit,
+                                          std::unordered_map<const ggml_tensor*, ggml_backend_t>& param_assignments,
+                                          const std::function<ggml_tensor*(ggml_tensor*)>& canonical_param_tensor,
+                                          GraphCutLayerSplitAssignment* assignment_out) {
+@@ -188,10 +189,10 @@ namespace sd {
+             for (size_t i = 0; i < split_backends.size(); ++i) {
+                 const auto limit      = graph_cut_layer_split_backend_vram_limit(backend_vram_limits, i, primary_backend_vram_limit);
+                 const auto configured = limit == 0 ? unknown : std::min<uint64_t>(limit, unknown);
+-                size_t free_bytes = 0, total_bytes = 0;
++                uint64_t free_bytes = 0, total_bytes = 0;
+                 auto device = ggml_backend_get_device(split_backends[i]);
+                 if (device != nullptr) {
+-                    ggml_backend_dev_memory(device, &free_bytes, &total_bytes);
++                    sd_backend_dev_memory(device, &free_bytes, &total_bytes);
+                 }
+                 configured_limits.push_back(configured);
+                 const auto total = total_bytes == 0 ? configured : std::min<uint64_t>(total_bytes, configured);
+diff --git a/src/core/layer_split_partition.h b/src/core/layer_split_partition.h
+index 9450b37..246c1c3 100644
+--- a/src/core/layer_split_partition.h
++++ b/src/core/layer_split_partition.h
+@@ -30,8 +30,8 @@ namespace sd {
+                                          ggml_cgraph* gf,
+                                          const sd::ggml_graph_cut::Plan& plan,
+                                          const std::vector<ggml_backend_t>& split_backends,
+-                                         const std::vector<size_t>& backend_vram_limits,
+-                                         size_t primary_backend_vram_limit,
++                                         const std::vector<uint64_t>& backend_vram_limits,
++                                         uint64_t primary_backend_vram_limit,
+                                          std::unordered_map<const ggml_tensor*, ggml_backend_t>& param_assignments,
+                                          const std::function<ggml_tensor*(ggml_tensor*)>& canonical_param_tensor,
+                                          GraphCutLayerSplitAssignment* assignment_out);
+diff --git a/src/core/max_vram.cpp b/src/core/max_vram.cpp
+index ba82869..3a694fc 100644
+--- a/src/core/max_vram.cpp
++++ b/src/core/max_vram.cpp
+@@ -138,7 +138,7 @@ namespace sd {
+         return true;
+     }
+ 
+-    size_t MaxVramAssignment::bytes_for_backend(ggml_backend_t backend) {
++    uint64_t MaxVramAssignment::bytes_for_backend(ggml_backend_t backend) {
+         std::vector<std::string> keys = backend_budget_keys(backend);
+         const std::string cache_key   = keys.empty() ? std::string("<none>") : keys.front();
+         auto cached                   = resolved_backend_bytes.find(cache_key);
+@@ -158,23 +158,23 @@ namespace sd {
+         }
+ 
+         const float resolved_gib          = resolve_max_vram_gib(budget_gib, backend);
+-        const size_t bytes                = max_vram_gib_to_bytes(resolved_gib);
++        const uint64_t bytes                = max_vram_gib_to_bytes(resolved_gib);
+         resolved_backend_bytes[cache_key] = bytes;
+         return bytes;
+     }
+ 
+-    size_t max_vram_gib_to_bytes(float max_vram) {
++    uint64_t max_vram_gib_to_bytes(float max_vram) {
+         if (max_vram <= 0.f) {
+             return 0;
+         }
+-        return static_cast<size_t>(static_cast<double>(max_vram) * MAX_VRAM_BYTES_PER_GIB);
++        return static_cast<uint64_t>(static_cast<double>(max_vram) * MAX_VRAM_BYTES_PER_GIB);
+     }
+ 
+-    static float max_vram_bytes_to_gib(size_t max_vram_bytes) {
++    static float max_vram_bytes_to_gib(uint64_t max_vram_bytes) {
+         return static_cast<float>(static_cast<double>(max_vram_bytes) / MAX_VRAM_BYTES_PER_GIB);
+     }
+ 
+-    static size_t resolve_auto_max_vram_bytes(float spare_vram, ggml_backend_t backend) {
++    static uint64_t resolve_auto_max_vram_bytes(float spare_vram, ggml_backend_t backend) {
+         if (backend == nullptr) {
+             LOG_WARN("--max-vram < 0 requested, but no backend is available; disabling graph splitting");
+             return 0;
+@@ -190,10 +190,10 @@ namespace sd {
+             return 0;
+         }
+ 
+-        size_t free_vram  = 0;
+-        size_t total_vram = 0;
+-        ggml_backend_dev_memory(dev, &free_vram, &total_vram);
+-        size_t spare_bytes = static_cast<size_t>(MAX_VRAM_BYTES_PER_GIB * spare_vram);
++        uint64_t free_vram  = 0;
++        uint64_t total_vram = 0;
++        sd_backend_dev_memory(dev, &free_vram, &total_vram);
++        uint64_t spare_bytes = static_cast<uint64_t>(MAX_VRAM_BYTES_PER_GIB * spare_vram);
+ 
+         if (free_vram <= spare_bytes) {
+             LOG_WARN("--max-vram < 0 requested, but free VRAM is %.2f GiB; reserving %.2f GiB leaves no graph budget",
+@@ -201,7 +201,7 @@ namespace sd {
+             return 0;
+         }
+ 
+-        const size_t max_vram_bytes = free_vram - spare_bytes;
++        const uint64_t max_vram_bytes = free_vram - spare_bytes;
+         LOG_INFO("--max-vram < 0 auto-detected %.2f GiB free VRAM (%.2f GiB total), reserving %.2f GiB; using %.2f GiB",
+                  free_vram / MAX_VRAM_BYTES_PER_GIB,
+                  total_vram / MAX_VRAM_BYTES_PER_GIB,
+diff --git a/src/core/max_vram.h b/src/core/max_vram.h
+index 4028492..e1cbf7a 100644
+--- a/src/core/max_vram.h
++++ b/src/core/max_vram.h
+@@ -1,7 +1,7 @@
+ #ifndef __SD_CORE_MAX_VRAM_H__
+ #define __SD_CORE_MAX_VRAM_H__
+ 
+-#include <cstddef>
++#include <cstdint>
+ #include <string>
+ #include <unordered_map>
+ 
+@@ -13,15 +13,15 @@ namespace sd {
+     struct MaxVramAssignment {
+         float default_gib = 0.f;
+         std::unordered_map<std::string, float> backend_gib;
+-        std::unordered_map<std::string, size_t> resolved_backend_bytes;
++        std::unordered_map<std::string, uint64_t> resolved_backend_bytes;
+ 
+         void reset(float fallback_gib);
+         bool parse(const std::string& raw_spec, std::string* error);
+         bool canonicalize_backend_keys(std::string* error);
+-        size_t bytes_for_backend(ggml_backend_t backend);
++        uint64_t bytes_for_backend(ggml_backend_t backend);
+     };
+ 
+-    size_t max_vram_gib_to_bytes(float max_vram);
++    uint64_t max_vram_gib_to_bytes(float max_vram);
+     float resolve_max_vram_gib(float max_vram, ggml_backend_t backend);
+ }
+ 
+diff --git a/src/core/probe/backend_probe.cpp b/src/core/probe/backend_probe.cpp
+index c35f586..e736782 100644
+--- a/src/core/probe/backend_probe.cpp
++++ b/src/core/probe/backend_probe.cpp
+@@ -135,8 +135,8 @@ BackendProbeResult sd_run_backend_probe(ggml_backend_t backend,
+         }
+         auto dev = ggml_backend_get_device(backend);
+         if (dev != nullptr && !sd_backend_is_cpu(backend)) {
+-            size_t free_bytes = 0, total_bytes = 0;
+-            ggml_backend_dev_memory(dev, &free_bytes, &total_bytes);
++            uint64_t free_bytes = 0, total_bytes = 0;
++            sd_backend_dev_memory(dev, &free_bytes, &total_bytes);
+             if (free_bytes > total_bytes || free_bytes < options.min_free_device_bytes) {
+                 result.error = "insufficient probe memory";
+                 return result;
+diff --git a/src/dgl/models/model_runtime.cpp b/src/dgl/models/model_runtime.cpp
+index bb06dc7..a27994d 100644
+--- a/src/dgl/models/model_runtime.cpp
++++ b/src/dgl/models/model_runtime.cpp
+@@ -100,7 +100,7 @@ namespace sd::dgl::models {
+     template <typename T>
+     bool ModelRuntime::register_runner_params(ModelComponent component,
+                                               const std::shared_ptr<T>& model,
+-                                              size_t* params_mem_size) {
++                                              uint64_t* params_mem_size) {
+         if (model == nullptr) {
+             return true;
+         }
+@@ -168,7 +168,7 @@ namespace sd::dgl::models {
+                                                         std::map<std::string, ggml_tensor*> group_tensors,
+                                                         const std::map<ggml_tensor*, enum ggml_op>& tensor_ops,
+                                                         ModelManager::ResidencyMode residency_mode,
+-                                                        size_t* params_mem_size) {
++                                                        uint64_t* params_mem_size) {
+         ggml_backend_t main_backend = module_backends[0];
+ 
+         auto fall_back_to_layer_split = [&](const char* reason) {
+@@ -202,8 +202,8 @@ namespace sd::dgl::models {
+             if (reg_index < 0) {
+                 return fall_back_to_layer_split("devices span different backend registries");
+             }
+-            size_t free_bytes = 0, total_bytes = 0;
+-            ggml_backend_dev_memory(dev, &free_bytes, &total_bytes);
++            uint64_t free_bytes = 0, total_bytes = 0;
++            sd_backend_dev_memory(dev, &free_bytes, &total_bytes);
+             int64_t usable_bytes    = std::max<int64_t>((int64_t)free_bytes - compute_headroom_bytes,
+                                                         (int64_t)free_bytes / 8);
+             tensor_split[reg_index] = usable_bytes > 0 ? (float)((double)usable_bytes / (1024.0 * 1024.0)) : 1.0f;
+@@ -213,7 +213,7 @@ namespace sd::dgl::models {
+         if (split_buft == nullptr) {
+             return fall_back_to_layer_split("backend has no split buffer type");
+         }
+-        std::vector<std::pair<ggml_backend_t, size_t>> split_device_limits;
++        std::vector<std::pair<ggml_backend_t, uint64_t>> split_device_limits;
+         for (auto backend : module_backends) {
+             split_device_limits.emplace_back(backend, 0);
+         }
+@@ -229,7 +229,7 @@ namespace sd::dgl::models {
+ 
+         std::map<std::string, ggml_tensor*> row_split_map;
+         std::map<std::string, ggml_tensor*> regular_map;
+-        size_t row_split_bytes = 0;
++        uint64_t row_split_bytes = 0;
+         for (const auto& kv : group_tensors) {
+             if (split_tensors.count(kv.first) != 0 &&
+                 sd::layer_split_tensor_block_index(kv.first) >= 0 &&
+@@ -280,7 +280,7 @@ namespace sd::dgl::models {
+                                                           std::map<std::string, ggml_tensor*> group_tensors,
+                                                           const std::map<ggml_tensor*, enum ggml_op>& tensor_ops,
+                                                           ModelManager::ResidencyMode residency_mode,
+-                                                          size_t* params_mem_size) {
++                                                          uint64_t* params_mem_size) {
+         bool has_cpu_device = false;
+         for (ggml_backend_t backend : module_backends) {
+             has_cpu_device = has_cpu_device || sd_backend_is_cpu(backend);
+@@ -523,19 +523,19 @@ namespace sd::dgl::models {
+         return true;
+     }
+ 
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<Conditioner>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<DiffusionModelRunner>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<::VAE>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<::ControlNet>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<ZImage::ControlNetRunner>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<PhotoMakerIDEncoder>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<PuLIDRunner>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<::AnimateDiff::MotionRunner>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<H3VUpsampler::H3LatentUpscalerRunner>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<LTXVUpsampler::LatentUpsamplerRunner>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<::IPAdapter::IPAdapterRunner>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<FrozenCLIPVisionEmbedder>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<Wav2Vec2::Wav2Vec2ModelRunner>&, size_t*);
+-    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<AudioVAERunner>&, size_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<Conditioner>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<DiffusionModelRunner>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<::VAE>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<::ControlNet>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<ZImage::ControlNetRunner>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<PhotoMakerIDEncoder>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<PuLIDRunner>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<::AnimateDiff::MotionRunner>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<H3VUpsampler::H3LatentUpscalerRunner>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<LTXVUpsampler::LatentUpsamplerRunner>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<::IPAdapter::IPAdapterRunner>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<FrozenCLIPVisionEmbedder>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<Wav2Vec2::Wav2Vec2ModelRunner>&, uint64_t*);
++    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<AudioVAERunner>&, uint64_t*);
+ 
+ }  // namespace sd::dgl::models
+diff --git a/src/dgl/models/model_runtime.h b/src/dgl/models/model_runtime.h
+index b770b8a..ce12a97 100644
+--- a/src/dgl/models/model_runtime.h
++++ b/src/dgl/models/model_runtime.h
+@@ -36,10 +36,10 @@ namespace sd::dgl::models {
+         bool supports_operation(BackendProbeOperation operation);
+ 
+         template <typename T>
+-        bool register_row_split_runner_params(ModelComponent component, const std::shared_ptr<T>& runner, const std::vector<ggml_backend_t>& backends, std::map<std::string, ggml_tensor*> tensors, const std::map<ggml_tensor*, enum ggml_op>& ops, ModelManager::ResidencyMode mode, size_t* size);
++        bool register_row_split_runner_params(ModelComponent component, const std::shared_ptr<T>& runner, const std::vector<ggml_backend_t>& backends, std::map<std::string, ggml_tensor*> tensors, const std::map<ggml_tensor*, enum ggml_op>& ops, ModelManager::ResidencyMode mode, uint64_t* size);
+ 
+         template <typename T>
+-        bool register_layer_split_runner_params(ModelComponent component, const std::shared_ptr<T>& runner, const std::vector<ggml_backend_t>& backends, std::map<std::string, ggml_tensor*> tensors, const std::map<ggml_tensor*, enum ggml_op>& ops, ModelManager::ResidencyMode mode, size_t* size);
++        bool register_layer_split_runner_params(ModelComponent component, const std::shared_ptr<T>& runner, const std::vector<ggml_backend_t>& backends, std::map<std::string, ggml_tensor*> tensors, const std::map<ggml_tensor*, enum ggml_op>& ops, ModelManager::ResidencyMode mode, uint64_t* size);
+ 
+     public:
+         const ModelComponent component;
+@@ -66,7 +66,7 @@ namespace sd::dgl::models {
+         ggml_backend_t params_backend_for();
+ 
+         template <typename T>
+-        bool register_runner_params(ModelComponent component, const std::shared_ptr<T>& runner, size_t* size = nullptr);
++        bool register_runner_params(ModelComponent component, const std::shared_ptr<T>& runner, uint64_t* size = nullptr);
+     };
+ 
+ }  // namespace sd::dgl::models
+diff --git a/src/dgl/run_plan.cpp b/src/dgl/run_plan.cpp
+index 65ec054..6dc6354 100644
+--- a/src/dgl/run_plan.cpp
++++ b/src/dgl/run_plan.cpp
+@@ -13,8 +13,8 @@
+ namespace sd::dgl {
+     static constexpr size_t MiB = 1024ULL * 1024;
+ 
+-    static size_t add_size(size_t a, size_t b) {
+-        return b > SIZE_MAX - a ? SIZE_MAX : a + b;
++    static uint64_t add_size(uint64_t a, uint64_t b) {
++        return b > UINT64_MAX - a ? UINT64_MAX : a + b;
+     }
+ 
+     static int priority(Kind kind) {
+@@ -231,8 +231,8 @@ namespace sd::dgl {
+             return entry.memory.params_backend && sd_backend_is_cpu(entry.memory.params_backend);
+         };
+         struct Usage {
+-            std::map<std::string, size_t> params, reserve;
+-            size_t ram = 0;
++            std::map<std::string, uint64_t> params, reserve;
++            uint64_t ram = 0;
+         };
+         auto usage = [&](size_t skip = SIZE_MAX) {
+             Usage result;
+@@ -264,7 +264,7 @@ namespace sd::dgl {
+         };
+         // Weights a GPU cannot hold move to RAM, which also holds the weights of CPU modules.
+         auto fits_usage = [&](const Usage& current) {
+-            size_t overflow = current.ram;
++            uint64_t overflow = current.ram;
+             for (const auto& [device, reserve] : current.reserve) {
+                 const auto params = current.params.find(device);
+                 const auto need   = add_size(params == current.params.end() ? 0 : params->second, reserve);
+@@ -279,7 +279,7 @@ namespace sd::dgl {
+             const auto& entry = models_[index];
+             const auto others = usage(index);
+             std::string best;
+-            size_t best_free = 0;
++            uint64_t best_free = 0;
+             for (const auto& [device, budget] : budgets_) {
+                 if (device == device_of(entry))
+                     continue;
+diff --git a/src/dgl/run_plan.h b/src/dgl/run_plan.h
+index f8d958b..22e6a87 100644
+--- a/src/dgl/run_plan.h
++++ b/src/dgl/run_plan.h
+@@ -14,7 +14,7 @@ namespace sd::dgl {
+             std::string key, name;
+             Kind kind;
+             ModelManager::ResourceMemory memory;
+-            size_t reserve = 0;
++            uint64_t reserve = 0;
+             // Only components with unset params and compute backends can move.
+             bool automatic         = false;
+             bool compute_automatic = false;
+@@ -31,9 +31,9 @@ namespace sd::dgl {
+         // An explicitly placed model and an automatically placed one can share a resource key.
+         std::map<std::pair<std::string, bool>, size_t> identities_;
+         // Keyed by physical GPU.
+-        std::map<std::string, size_t> budgets_;
++        std::map<std::string, uint64_t> budgets_;
+         std::map<std::string, std::string> device_names_;
+-        size_t ram_budget_ = 0;
++        uint64_t ram_budget_ = 0;
+         std::string default_backend_;
+ 
+         size_t add_model(const Graph::ResourceCall& call, const Value& value);
+diff --git a/src/model/diffusion/hidream_o1.hpp b/src/model/diffusion/hidream_o1.hpp
+index 85c709f..c306f2d 100644
+--- a/src/model/diffusion/hidream_o1.hpp
++++ b/src/model/diffusion/hidream_o1.hpp
+@@ -497,7 +497,7 @@ namespace HiDreamO1 {
+             vision_runner->get_param_tensors(tensors);
+         }
+ 
+-        void set_max_graph_vram_bytes(size_t max_graph_vram_bytes) override {
++        void set_max_graph_vram_bytes(uint64_t max_graph_vram_bytes) override {
+             vision_runner->set_max_graph_vram_bytes(max_graph_vram_bytes);
+         }
+ 
+diff --git a/src/model_manager.cpp b/src/model_manager.cpp
+index d7fed61..b2e9531 100644
+--- a/src/model_manager.cpp
++++ b/src/model_manager.cpp
+@@ -74,16 +74,16 @@ std::set<std::string> ModelManager::tensor_names() const {
+     return tensor_names(default_resource_);
+ }
+ 
+-void ModelManager::set_split_buffer_type(ggml_backend_t backend, ggml_backend_buffer_type_t type, const std::vector<std::pair<ggml_backend_t, size_t>>& device_limits) {
++void ModelManager::set_split_buffer_type(ggml_backend_t backend, ggml_backend_buffer_type_t type, const std::vector<std::pair<ggml_backend_t, uint64_t>>& device_limits) {
+     set_split_buffer_type(default_resource_, backend, type, device_limits);
+ }
+ 
+-bool ModelManager::register_param_tensors(ModelComponent component, std::map<std::string, ggml_tensor*> tensors, ResidencyMode mode, ggml_backend_t compute_backend, ggml_backend_t params_backend, size_t* size, bool allow_split_buffer, bool follow_compute, const std::map<ggml_tensor*, enum ggml_op>* tensor_ops, ModelLoader::FileId source_file, SDVersion source_version) {
++bool ModelManager::register_param_tensors(ModelComponent component, std::map<std::string, ggml_tensor*> tensors, ResidencyMode mode, ggml_backend_t compute_backend, ggml_backend_t params_backend, uint64_t* size, bool allow_split_buffer, bool follow_compute, const std::map<ggml_tensor*, enum ggml_op>* tensor_ops, ModelLoader::FileId source_file, SDVersion source_version) {
+     return register_param_tensors(default_resource_, component, std::move(tensors), mode, compute_backend, params_backend,
+                                   size, allow_split_buffer, follow_compute, tensor_ops, source_file, source_version);
+ }
+ 
+-bool ModelManager::unregister_param_tensors(ModelComponent component, size_t* size) {
++bool ModelManager::unregister_param_tensors(ModelComponent component, uint64_t* size) {
+     return unregister_param_tensors(default_resource_, component, size);
+ }
+ 
+@@ -162,8 +162,8 @@ std::set<std::string> ModelManager::tensor_names(const Resource& resource) const
+     return names;
+ }
+ 
+-size_t estimate_tensors_size(const std::map<std::string, ggml_tensor*>& tensors) {
+-    size_t size = 0;
++uint64_t estimate_tensors_size(const std::map<std::string, ggml_tensor*>& tensors) {
++    uint64_t size = 0;
+     std::unordered_set<ggml_tensor*> seen;
+     for (const auto& pair : tensors) {
+         ggml_tensor* tensor = pair.second;
+@@ -176,7 +176,7 @@ size_t estimate_tensors_size(const std::map<std::string, ggml_tensor*>& tensors)
+     return size;
+ }
+ 
+-void ModelManager::set_split_buffer_type(Resource& resource, ggml_backend_t compute_backend, ggml_backend_buffer_type_t split_buft, const std::vector<std::pair<ggml_backend_t, size_t>>& device_limits) {
++void ModelManager::set_split_buffer_type(Resource& resource, ggml_backend_t compute_backend, ggml_backend_buffer_type_t split_buft, const std::vector<std::pair<ggml_backend_t, uint64_t>>& device_limits) {
+     if (compute_backend == nullptr) {
+         return;
+     }
+@@ -189,7 +189,7 @@ void ModelManager::set_split_buffer_type(Resource& resource, ggml_backend_t comp
+     residency_.set_split_devices(split_buft, device_limits);
+ }
+ 
+-bool ModelManager::register_param_tensors(Resource& resource, ModelComponent component, std::map<std::string, ggml_tensor*> tensors, ResidencyMode residency_mode, ggml_backend_t compute_backend, ggml_backend_t params_backend, size_t* registered_tensor_size, bool allow_split_buffer, bool params_follow_compute_backend, const std::map<ggml_tensor*, enum ggml_op>* tensor_ops, ModelLoader::FileId source_file, SDVersion source_version) {
++bool ModelManager::register_param_tensors(Resource& resource, ModelComponent component, std::map<std::string, ggml_tensor*> tensors, ResidencyMode residency_mode, ggml_backend_t compute_backend, ggml_backend_t params_backend, uint64_t* registered_tensor_size, bool allow_split_buffer, bool params_follow_compute_backend, const std::map<ggml_tensor*, enum ggml_op>* tensor_ops, ModelLoader::FileId source_file, SDVersion source_version) {
+     if (component == ModelComponent::Count) {
+         LOG_ERROR("model manager tensor component is invalid");
+         return false;
+@@ -261,7 +261,7 @@ bool ModelManager::register_param_tensors(Resource& resource, ModelComponent com
+     return true;
+ }
+ 
+-bool ModelManager::unregister_param_tensors(Resource& resource, ModelComponent component, size_t* registered_tensor_size) {
++bool ModelManager::unregister_param_tensors(Resource& resource, ModelComponent component, uint64_t* registered_tensor_size) {
+     std::unordered_set<TensorState*> states;
+     for (auto& state : store().tensor_states()) {
+         if (state->resource == &resource && state->component == component)
+@@ -297,7 +297,7 @@ ModelManager::ResourceMemory ModelManager::resource_memory(const Resource& resou
+             continue;
+         const auto bytes = ggml_nbytes(state->tensor);
+         result.params_bytes += bytes;
+-        result.largest_tensor = std::max(result.largest_tensor, bytes);
++        result.largest_tensor = std::max<uint64_t>(result.largest_tensor, bytes);
+         if (state->compute_backend && std::find(result.compute_backends.begin(), result.compute_backends.end(), state->compute_backend) == result.compute_backends.end())
+             result.compute_backends.push_back(state->compute_backend);
+         result.params_backend = state->preferred_backend;
+diff --git a/src/model_manager.h b/src/model_manager.h
+index 5688127..93e3510 100644
+--- a/src/model_manager.h
++++ b/src/model_manager.h
+@@ -30,8 +30,8 @@ public:
+     using ResourceId = uint64_t;
+ 
+     struct ResourceMemory {
+-        size_t params_bytes   = 0;
+-        size_t largest_tensor = 0;
++        uint64_t params_bytes   = 0;
++        uint64_t largest_tensor = 0;
+         std::vector<ggml_backend_t> compute_backends;
+         ggml_backend_t params_backend = nullptr;
+         ResidencyMode mode            = ResidencyMode::ParamBackend;
+@@ -101,13 +101,13 @@ private:
+     bool del_file(Resource& resource, ModelLoader::FileId file);
+     ModelLoader::FileId register_model_source(Resource& resource, ModelLoader loader);
+     bool unregister_model_source(Resource& resource, ModelLoader::FileId file);
+-    size_t registered_params_size(const Resource& resource, const std::set<ModelComponent>& components) const;
+-    void set_split_buffer_type(Resource& resource, ggml_backend_t backend, ggml_backend_buffer_type_t type, const std::vector<std::pair<ggml_backend_t, size_t>>& device_limits);
++    uint64_t registered_params_size(const Resource& resource, const std::set<ModelComponent>& components) const;
++    void set_split_buffer_type(Resource& resource, ggml_backend_t backend, ggml_backend_buffer_type_t type, const std::vector<std::pair<ggml_backend_t, uint64_t>>& device_limits);
+     bool prepare_lora_sources(Resource& resource, std::vector<LoraSpec>& loras);
+     bool set_loras(Resource& resource, std::vector<LoraSpec> loras, SDVersion version, std::set<std::string> targets);
+     std::set<std::string> tensor_names(const Resource& resource) const;
+-    bool register_param_tensors(Resource& resource, ModelComponent component, std::map<std::string, ggml_tensor*> tensors, ResidencyMode residency_mode, ggml_backend_t compute_backend, ggml_backend_t params_backend, size_t* size, bool allow_split_buffer, bool follow_compute, const std::map<ggml_tensor*, enum ggml_op>* tensor_ops, ModelLoader::FileId source_file, SDVersion source_version);
+-    bool unregister_param_tensors(Resource& resource, ModelComponent component, size_t* size);
++    bool register_param_tensors(Resource& resource, ModelComponent component, std::map<std::string, ggml_tensor*> tensors, ResidencyMode residency_mode, ggml_backend_t compute_backend, ggml_backend_t params_backend, uint64_t* size, bool allow_split_buffer, bool follow_compute, const std::map<ggml_tensor*, enum ggml_op>* tensor_ops, ModelLoader::FileId source_file, SDVersion source_version);
++    bool unregister_param_tensors(Resource& resource, ModelComponent component, uint64_t* size);
+     bool unregister_param_tensors(const std::vector<ggml_tensor*>& tensors, const Resource* resource);
+     bool validate_param_tensors(const std::vector<ggml_tensor*>& tensors, const Resource* resource);
+     bool validate_registered_tensors(const Resource& resource);
+@@ -124,14 +124,14 @@ public:
+     ResourceId create_resource();
+     bool remove_resource(ResourceId id);
+     void set_max_vram(sd::MaxVramAssignment limit) { residency_.set_max_vram(std::move(limit)); }
+-    bool set_max_ram(size_t bytes) { return residency_.set_max_ram(bytes); }
++    bool set_max_ram(uint64_t bytes) { return residency_.set_max_ram(bytes); }
+     const sd::MaxVramAssignment& max_vram() const { return residency_.max_vram(); }
+-    size_t max_vram_bytes(ggml_backend_t backend) const { return residency_.max_vram_bytes(backend); }
+-    size_t max_ram() const { return residency_.max_ram(); }
++    uint64_t max_vram_bytes(ggml_backend_t backend) const { return residency_.max_vram_bytes(backend); }
++    uint64_t max_ram() const { return residency_.max_ram(); }
+     void set_idle_resource_eviction(std::function<bool()> evict) { residency_.set_idle_resource_eviction(std::move(evict)); }
+     const std::string& host_memory_error() const { return residency_.host_memory_error(); }
+     void clear_host_memory_error() { residency_.clear_host_memory_error(); }
+-    size_t available_vram_for_fit(ggml_backend_t backend, size_t free_bytes, size_t total_bytes) const {
++    uint64_t available_vram_for_fit(ggml_backend_t backend, uint64_t free_bytes, uint64_t total_bytes) const {
+         return residency_.available_vram_for_fit(backend, free_bytes, total_bytes);
+     }
+     RAMBudget available_ram_for_fit() const { return residency_.available_ram_for_fit(); }
+@@ -146,7 +146,7 @@ public:
+     ModelLoader::FileId register_model_source(ModelLoader loader);
+     bool unregister_model_source(ModelLoader::FileId file);
+     ModelLoader::FileVersions source_versions(const std::set<ModelComponent>& components, const ModelLoader& loader) const;
+-    size_t registered_params_size(const std::set<ModelComponent>& components) const;
++    uint64_t registered_params_size(const std::set<ModelComponent>& components) const;
+ 
+     void prepare_file_io() { default_resource_.model_loader_.process_model_files(default_resource_.enable_mmap_, default_resource_.writable_mmap_); }
+     bool load_float_tensor(const std::string& name, std::vector<float>& data) {
+@@ -166,7 +166,7 @@ public:
+     void set_common_ignore_tensors(std::set<std::string> ignore_tensors);
+     bool prepare_lora_sources(std::vector<LoraSpec>& loras);
+     bool set_loras(std::vector<LoraSpec> loras, SDVersion version, std::set<std::string> targets = {});
+-    void set_split_buffer_type(ggml_backend_t compute_backend, ggml_backend_buffer_type_t split_buft, const std::vector<std::pair<ggml_backend_t, size_t>>& device_limits);
++    void set_split_buffer_type(ggml_backend_t compute_backend, ggml_backend_buffer_type_t split_buft, const std::vector<std::pair<ggml_backend_t, uint64_t>>& device_limits);
+ 
+     static bool tensor_shape_supports_split_buffer(const ggml_tensor* tensor) { return Residency::tensor_shape_supports_split_buffer(tensor); }
+ 
+@@ -177,7 +177,7 @@ public:
+                                 ResidencyMode residency_mode,
+                                 ggml_backend_t compute_backend,
+                                 ggml_backend_t params_backend,
+-                                size_t* registered_tensor_size                         = nullptr,
++                                uint64_t* registered_tensor_size                         = nullptr,
+                                 bool allow_split_buffer                                = false,
+                                 bool params_follow_compute_backend                     = false,
+                                 const std::map<ggml_tensor*, enum ggml_op>* tensor_ops = nullptr,
+@@ -187,7 +187,7 @@ public:
+     bool unregister_param_tensors(const std::vector<ggml_tensor*>& tensors);
+ 
+     bool unregister_param_tensors(ModelComponent component,
+-                                  size_t* registered_tensor_size = nullptr);
++                                  uint64_t* registered_tensor_size = nullptr);
+ 
+     template <typename Runner>
+     bool register_runner_params(ModelComponent component,
+@@ -195,7 +195,7 @@ public:
+                                 ResidencyMode residency_mode,
+                                 ggml_backend_t compute_backend,
+                                 ggml_backend_t params_backend,
+-                                size_t* registered_tensor_size = nullptr) {
++                                uint64_t* registered_tensor_size = nullptr) {
+         std::map<std::string, ggml_tensor*> tensors;
+         runner.get_param_tensors(tensors);
+         return register_param_tensors(component,
+@@ -213,7 +213,7 @@ public:
+                                 ResidencyMode residency_mode,
+                                 ggml_backend_t compute_backend,
+                                 ggml_backend_t params_backend,
+-                                size_t* registered_tensor_size = nullptr) {
++                                uint64_t* registered_tensor_size = nullptr) {
+         std::map<std::string, ggml_tensor*> tensors;
+         runner.get_param_tensors(tensors, prefix);
+         return register_param_tensors(component,
+@@ -272,7 +272,7 @@ public:
+         auto& r = resource();
+         return r.model_loader_.load_float_tensor(name, data, r.n_threads_, r.enable_mmap_);
+     }
+-    size_t registered_params_size(const std::set<ModelComponent>& components) const {
++    uint64_t registered_params_size(const std::set<ModelComponent>& components) const {
+         return manager_->registered_params_size(resource(), components);
+     }
+     void set_n_threads(int n_threads) {
+@@ -284,7 +284,7 @@ public:
+     void set_segmented_compute_disabled(bool disabled) { resource().segmented_compute_disabled_ = disabled; }
+     void set_prefetch_disabled(bool disabled) { resource().prefetch_disabled_ = disabled; }
+     void set_shared_weights(std::string key) { manager_->set_shared_weights(resource(), std::move(key)); }
+-    void set_split_buffer_type(ggml_backend_t backend, ggml_backend_buffer_type_t type, const std::vector<std::pair<ggml_backend_t, size_t>>& limits) {
++    void set_split_buffer_type(ggml_backend_t backend, ggml_backend_buffer_type_t type, const std::vector<std::pair<ggml_backend_t, uint64_t>>& limits) {
+         manager_->set_split_buffer_type(resource(), backend, type, limits);
+     }
+     bool prepare_lora_sources(std::vector<LoraSpec>& loras) { return manager_->prepare_lora_sources(resource(), loras); }
+@@ -292,7 +292,7 @@ public:
+         return manager_->set_loras(resource(), std::move(loras), version, std::move(targets));
+     }
+     std::set<std::string> tensor_names() const { return manager_->tensor_names(resource()); }
+-    bool register_param_tensors(ModelComponent component, std::map<std::string, ggml_tensor*> tensors, ResidencyMode mode, ggml_backend_t compute_backend, ggml_backend_t params_backend, size_t* size = nullptr, bool allow_split_buffer = false, bool follow_compute = false, const std::map<ggml_tensor*, enum ggml_op>* tensor_ops = nullptr, ModelLoader::FileId source_file = 0, SDVersion source_version = VERSION_COUNT) {
++    bool register_param_tensors(ModelComponent component, std::map<std::string, ggml_tensor*> tensors, ResidencyMode mode, ggml_backend_t compute_backend, ggml_backend_t params_backend, uint64_t* size = nullptr, bool allow_split_buffer = false, bool follow_compute = false, const std::map<ggml_tensor*, enum ggml_op>* tensor_ops = nullptr, ModelLoader::FileId source_file = 0, SDVersion source_version = VERSION_COUNT) {
+         return manager_->register_param_tensors(resource(), component, std::move(tensors), mode, compute_backend, params_backend,
+                                                 size, allow_split_buffer, follow_compute, tensor_ops, source_file, source_version);
+     }
+@@ -312,7 +312,7 @@ public:
+     Residency& residency() override { return manager_->residency(); }
+     bool segmented_compute_enabled() const override { return !resource().segmented_compute_disabled_; }
+     bool prefetch_enabled() const override { return !resource().prefetch_disabled_; }
+-    size_t context_vram_limit(ggml_backend_t backend) const override { return manager_->max_vram_bytes(backend); }
++    uint64_t context_vram_limit(ggml_backend_t backend) const override { return manager_->max_vram_bytes(backend); }
+ };
+ 
+ #endif  // __MODEL_MANAGER_H__
+diff --git a/src/model_manager_files.cpp b/src/model_manager_files.cpp
+index c3c9170..99e537c 100644
+--- a/src/model_manager_files.cpp
++++ b/src/model_manager_files.cpp
+@@ -44,7 +44,7 @@ bool ModelManager::unregister_model_source(ModelLoader::FileId file) {
+     return unregister_model_source(default_resource_, file);
+ }
+ 
+-size_t ModelManager::registered_params_size(const std::set<ModelComponent>& components) const {
++uint64_t ModelManager::registered_params_size(const std::set<ModelComponent>& components) const {
+     return registered_params_size(default_resource_, components);
+ }
+ 
+@@ -142,8 +142,8 @@ ModelLoader::FileVersions ModelManager::source_versions(const std::set<ModelComp
+     return versions;
+ }
+ 
+-size_t ModelManager::registered_params_size(const Resource& resource, const std::set<ModelComponent>& components) const {
+-    size_t bytes = 0;
++uint64_t ModelManager::registered_params_size(const Resource& resource, const std::set<ModelComponent>& components) const {
++    uint64_t bytes = 0;
+     std::unordered_set<const ggml_tensor*> seen;
+     for (const auto& state : store().tensor_states()) {
+         if (state->resource == &resource && components.count(state->component) != 0 && state->tensor != nullptr && seen.insert(state->tensor).second) {
+diff --git a/src/model_manager_lora.cpp b/src/model_manager_lora.cpp
+index f89f12b..5793a13 100644
+--- a/src/model_manager_lora.cpp
++++ b/src/model_manager_lora.cpp
+@@ -52,7 +52,7 @@ public:
+ 
+     void restart() override { progress_.clear(); }
+ 
+-    size_t batch_bytes() const override { return sd::lora::GroupProgress{}.batch_bytes; }
++    uint64_t batch_bytes() const override { return sd::lora::GroupProgress{}.batch_bytes; }
+ 
+ private:
+     ModelManager& manager_;
+diff --git a/src/weights/accounting.cpp b/src/weights/accounting.cpp
+index 99e9538..fdede1b 100644
+--- a/src/weights/accounting.cpp
++++ b/src/weights/accounting.cpp
+@@ -4,31 +4,31 @@
+ 
+ namespace sd::weights {
+     DeviceMemoryCapacity evaluate_capacity(const CapacityDemand& demand, const std::vector<DeviceSnapshot>& devices) {
+-        auto add = [](size_t a, size_t b) { return b > SIZE_MAX - a ? SIZE_MAX : a + b; };
++        auto add = [](uint64_t a, uint64_t b) { return b > UINT64_MAX - a ? UINT64_MAX : a + b; };
+         DeviceMemoryCapacity result;
+         result.devices.reserve(devices.size());
+         result.pools.reserve(devices.size());
+-        const size_t pending    = add(demand.pending_runtime, demand.missing_weights);
+-        const size_t allocation = pending - std::min(pending, demand.reused_allocation);
++        const uint64_t pending    = add(demand.pending_runtime, demand.missing_weights);
++        const uint64_t allocation = pending - std::min(pending, demand.reused_allocation);
+         // WDDM can report zero free memory even after all buffers for the graph have been allocated.
+         result.required_device_bytes = allocation == 0 ? 0 : add(allocation, demand.safety_margin);
+         result.required_budget_bytes = add(add(demand.resident_runtime, demand.pending_runtime), demand.missing_weights);
+         for (const auto& device : devices) {
+             auto& headroom   = result.devices.emplace_back();
+             headroom.backend = device.backend;
+-            const size_t reclaimable = demand.reclaim ? std::min(device.reclaimable, device.weights_resident) : 0;
+-            const size_t resident    = add(device.weights_resident - reclaimable, device.other_runtime);
++            const uint64_t reclaimable = demand.reclaim ? std::min(device.reclaimable, device.weights_resident) : 0;
++            const uint64_t resident    = add(device.weights_resident - reclaimable, device.other_runtime);
+             result.pools.push_back({device.device, device.backend, device.pool_accounted, device.free_bytes, device.total_bytes,
+                                     device.pool_bytes, device.limit, resident});
+-            size_t free_bytes  = device.free_bytes;
+-            size_t total_bytes = device.total_bytes;
+-            size_t pool_bytes  = device.pool_bytes;
++            uint64_t free_bytes  = device.free_bytes;
++            uint64_t total_bytes = device.total_bytes;
++            uint64_t pool_bytes  = device.pool_bytes;
+             if (demand.reclaim && pool_bytes > 0) {
+                 free_bytes  = device.free_without_pool;
+                 total_bytes = device.total_without_pool;
+                 pool_bytes  = 0;
+             }
+-            const size_t committed = add(resident, pool_bytes);
++            const uint64_t committed = add(resident, pool_bytes);
+             if (device.limit > 0) {
+                 result.requires_reclamation |= committed > device.limit;
+                 headroom.overcommitted        = committed > device.limit ? committed - device.limit : 0;
+@@ -50,7 +50,7 @@ namespace sd::weights {
+             }
+             free_bytes = add(free_bytes, reclaimable);
+             if (total_bytes > 0) {
+-                const size_t used = add(committed, add(demand.resident_runtime, demand.reused_allocation));
++                const uint64_t used = add(committed, add(demand.resident_runtime, demand.reused_allocation));
+                 free_bytes        = std::min(free_bytes, used < total_bytes ? total_bytes - used : 0);
+             }
+             result.available_device_bytes = std::min(result.available_device_bytes, free_bytes);
+diff --git a/src/weights/accounting.h b/src/weights/accounting.h
+index 6950386..7d7dad4 100644
+--- a/src/weights/accounting.h
++++ b/src/weights/accounting.h
+@@ -11,20 +11,20 @@ namespace sd::weights {
+     struct DeviceSnapshot {
+         ggml_backend_t backend    = nullptr;
+         ggml_backend_dev_t device = nullptr;
+-        size_t weights_resident   = 0;
+-        size_t other_runtime      = 0;
++        uint64_t weights_resident   = 0;
++        uint64_t other_runtime      = 0;
+         // Net bytes the reclaim plan frees on this device.
+-        size_t reclaimable = 0;
++        uint64_t reclaimable = 0;
+         // Budget limit; 0 means none.
+-        size_t limit = 0;
++        uint64_t limit = 0;
+         // The backend reports the bytes its idle buffer pool retains.
+         bool pool_accounted = false;
+-        size_t free_bytes   = 0;
+-        size_t total_bytes  = 0;
+-        size_t pool_bytes   = 0;
++        uint64_t free_bytes   = 0;
++        uint64_t total_bytes  = 0;
++        uint64_t pool_bytes   = 0;
+         // Device memory after returning the pool, for queries that count it as reclaimable.
+-        size_t free_without_pool  = 0;
+-        size_t total_without_pool = 0;
++        uint64_t free_without_pool  = 0;
++        uint64_t total_without_pool = 0;
+         // Vulkan subtracts its heap budget and can report more free memory than exists.
+         bool vulkan     = false;
+         bool integrated = false;
+@@ -32,12 +32,12 @@ namespace sd::weights {
+ 
+     struct CapacityDemand {
+         // Bytes of the request's weights that are not on the device yet.
+-        size_t missing_weights   = 0;
+-        size_t pending_runtime   = 0;
+-        size_t resident_runtime  = 0;
+-        size_t reused_allocation = 0;
++        uint64_t missing_weights   = 0;
++        uint64_t pending_runtime   = 0;
++        uint64_t resident_runtime  = 0;
++        uint64_t reused_allocation = 0;
+         // Backend scratch buffers and pipelines are not included in graph measurements.
+-        size_t safety_margin = 0;
++        uint64_t safety_margin = 0;
+         // Counts the reclaim plan and the idle pool as free.
+         bool reclaim = false;
+     };
+diff --git a/src/weights/capacity.h b/src/weights/capacity.h
+index d57938c..07bf6ce 100644
+--- a/src/weights/capacity.h
++++ b/src/weights/capacity.h
+@@ -13,7 +13,7 @@ namespace sd::weights {
+     public:
+         virtual ~RuntimeMemory() = default;
+         // Bytes held on the backend by idle sessions other than owner_id.
+-        virtual size_t idle_workspace_bytes(uintptr_t owner_id, ggml_backend_t backend) const = 0;
++        virtual uint64_t idle_workspace_bytes(uintptr_t owner_id, ggml_backend_t backend) const = 0;
+         // Releases idle workspaces of other sessions one at a time; stops and returns true once fits() holds.
+         virtual bool release_idle_workspaces(uintptr_t owner_id, const std::function<bool()>& fits) = 0;
+     };
+diff --git a/src/weights/device_residency_manager.h b/src/weights/device_residency_manager.h
+index 58d55fe..1363551 100644
+--- a/src/weights/device_residency_manager.h
++++ b/src/weights/device_residency_manager.h
+@@ -26,11 +26,11 @@ struct PrefetchBuffer {
+ struct DeviceMemoryRequest {
+     ggml_backend_t compute_backend  = nullptr;
+     uintptr_t owner_id              = 0;
+-    size_t pending_allocation_bytes = 0;
+-    size_t runtime_resident_bytes   = 0;
+-    size_t max_backend_bytes        = 0;
++    uint64_t pending_allocation_bytes = 0;
++    uint64_t runtime_resident_bytes   = 0;
++    uint64_t max_backend_bytes        = 0;
+     // Exact-size buffer already checked out of the pool for this request.
+-    size_t reused_buffer_bytes      = 0;
++    uint64_t reused_buffer_bytes      = 0;
+     PrefetchBuffer* prefetch_buffer = nullptr;
+     // The caller has another fallback; a failure is not reported.
+     bool quiet = false;
+@@ -42,9 +42,9 @@ struct DeviceMemoryRequest {
+     const std::vector<ggml_tensor*>* reloadable_params = nullptr;
+ 
+     // Runtime buffers only; the manager accounts for weights separately.
+-    size_t runtime_peak_bytes() const {
+-        return pending_allocation_bytes > SIZE_MAX - runtime_resident_bytes
+-                   ? SIZE_MAX
++    uint64_t runtime_peak_bytes() const {
++        return pending_allocation_bytes > UINT64_MAX - runtime_resident_bytes
++                   ? UINT64_MAX
+                    : runtime_resident_bytes + pending_allocation_bytes;
+     }
+ };
+@@ -55,31 +55,31 @@ struct BufferPoolState {
+     ggml_backend_t backend    = nullptr;
+     // The backend reports the bytes its pool retains.
+     bool accounted      = false;
+-    size_t free_bytes   = 0;
+-    size_t total_bytes  = 0;
+-    size_t cached_bytes = 0;
++    uint64_t free_bytes   = 0;
++    uint64_t total_bytes  = 0;
++    uint64_t cached_bytes = 0;
+     // Budget limit; 0 means none.
+-    size_t limit = 0;
++    uint64_t limit = 0;
+     // Weights and other runtime allocations counted against the limit.
+-    size_t resident = 0;
++    uint64_t resident = 0;
+ };
+ 
+ // Headroom of one device; a request fits when every participating device fits.
+ struct DeviceHeadroom {
+     ggml_backend_t backend  = nullptr;
+-    size_t available_device = SIZE_MAX;
+-    size_t available_budget = SIZE_MAX;
+-    size_t overcommitted    = 0;
++    uint64_t available_device = UINT64_MAX;
++    uint64_t available_budget = UINT64_MAX;
++    uint64_t overcommitted    = 0;
+ };
+ 
+ struct DeviceMemoryCapacity {
+-    size_t required_device_bytes  = 0;
+-    size_t required_budget_bytes  = 0;
+-    size_t available_device_bytes = SIZE_MAX;
+-    size_t available_budget_bytes = SIZE_MAX;
++    uint64_t required_device_bytes  = 0;
++    uint64_t required_budget_bytes  = 0;
++    uint64_t available_device_bytes = UINT64_MAX;
++    uint64_t available_budget_bytes = UINT64_MAX;
+     bool requires_reclamation     = false;
+     // Bytes committed above the budget limit; requires_reclamation while nonzero.
+-    size_t overcommitted_bytes = 0;
++    uint64_t overcommitted_bytes = 0;
+     bool valid                 = true;
+     bool wrapped_device_report = false;
+     std::vector<BufferPoolState> pools;
+@@ -87,19 +87,19 @@ struct DeviceMemoryCapacity {
+ 
+     // Counts runtime memory the caller can release on one device, e.g. idle workspaces of other
+     // sessions, then recomputes the totals from every device.
+-    void add_reclaimable(ggml_backend_t backend, size_t bytes) {
+-        auto add = [](size_t a, size_t b) { return b > SIZE_MAX - a ? SIZE_MAX : a + b; };
++    void add_reclaimable(ggml_backend_t backend, uint64_t bytes) {
++        auto add = [](uint64_t a, uint64_t b) { return b > UINT64_MAX - a ? UINT64_MAX : a + b; };
+         for (auto& device : devices) {
+             if (device.backend != backend)
+                 continue;
+-            const size_t covered = bytes < device.overcommitted ? bytes : device.overcommitted;
+-            if (device.available_device != SIZE_MAX)
++            const uint64_t covered = bytes < device.overcommitted ? bytes : device.overcommitted;
++            if (device.available_device != UINT64_MAX)
+                 device.available_device = add(device.available_device, bytes);
+-            if (device.available_budget != SIZE_MAX)
++            if (device.available_budget != UINT64_MAX)
+                 device.available_budget = add(device.available_budget, bytes - covered);
+             device.overcommitted -= covered;
+         }
+-        available_device_bytes = available_budget_bytes = SIZE_MAX;
++        available_device_bytes = available_budget_bytes = UINT64_MAX;
+         overcommitted_bytes                             = 0;
+         for (const auto& device : devices) {
+             available_device_bytes = available_device_bytes < device.available_device ? available_device_bytes : device.available_device;
+@@ -139,12 +139,12 @@ struct WeightResidencyBlock {
+     ggml_backend_buffer_t buffer = nullptr;
+     ggml_backend_t backend       = nullptr;
+     std::vector<ggml_tensor*> tensors;
+-    size_t bytes         = 0;
++    uint64_t bytes         = 0;
+     ReclaimAction action = ReclaimAction::Drop;
+     // Weights of the current request that must load again after this action.
+-    size_t restage_bytes = 0;
++    uint64_t restage_bytes = 0;
+ 
+-    size_t net_bytes() const { return bytes - (restage_bytes < bytes ? restage_bytes : bytes); }
++    uint64_t net_bytes() const { return bytes - (restage_bytes < bytes ? restage_bytes : bytes); }
+ };
+ 
+ // What a runner holds: its own execution policy, plus the residency and execution engine it
+@@ -162,7 +162,7 @@ public:
+ 
+     virtual bool segmented_compute_enabled() const = 0;
+     virtual bool prefetch_enabled() const          = 0;
+-    virtual size_t context_vram_limit(ggml_backend_t) const { return 0; }
++    virtual uint64_t context_vram_limit(ggml_backend_t) const { return 0; }
+ };
+ 
+ // Transitional alias for model constructors that have not yet adopted the
+diff --git a/src/weights/memory_budget.cpp b/src/weights/memory_budget.cpp
+index f2cbb00..c924bc6 100644
+--- a/src/weights/memory_budget.cpp
++++ b/src/weights/memory_budget.cpp
+@@ -55,8 +55,8 @@ namespace sd::weights {
+             device.device     = dev;
+             device.name       = ggml_backend_dev_name(dev);
+             device.type       = type;
+-            size_t free_bytes = 0, total_bytes = 0;
+-            ggml_backend_dev_memory(dev, &free_bytes, &total_bytes);
++            uint64_t free_bytes = 0, total_bytes = 0;
++            sd_backend_dev_memory(dev, &free_bytes, &total_bytes);
+             if (available_vram)
+                 free_bytes = available_vram(dev, free_bytes, total_bytes);
+             const auto available_bytes = (int64_t)free_bytes;
+@@ -198,7 +198,7 @@ namespace sd::weights {
+     std::vector<DeviceBudget> gpu_device_budgets(const sd::MaxVramAssignment& budgets, const AvailableVRAM& available_vram) {
+         std::vector<DeviceBudget> result;
+         for (auto& device : physical_budgets(budgets, available_vram))
+-            result.push_back({device.device, std::move(device.name), static_cast<size_t>(std::max<int64_t>(device.budget_bytes, 0))});
++            result.push_back({device.device, std::move(device.name), static_cast<uint64_t>(std::max<int64_t>(device.budget_bytes, 0))});
+         return result;
+     }
+ 
+diff --git a/src/weights/memory_budget.h b/src/weights/memory_budget.h
+index b583f75..4b91ebb 100644
+--- a/src/weights/memory_budget.h
++++ b/src/weights/memory_budget.h
+@@ -19,14 +19,14 @@ namespace sd::weights {
+ 
+     HostMemory available_host_memory();
+ 
+-    using AvailableVRAM = std::function<size_t(ggml_backend_dev_t, size_t, size_t)>;
++    using AvailableVRAM = std::function<uint64_t(ggml_backend_dev_t, uint64_t, uint64_t)>;
+ 
+     std::string select_default_backend(const sd::MaxVramAssignment& budgets, const AvailableVRAM& available_vram = {});
+ 
+     struct DeviceBudget {
+         ggml_backend_dev_t device = nullptr;
+         std::string name;
+-        size_t bytes = 0;
++        uint64_t bytes = 0;
+     };
+ 
+     // Identifies the physical GPU; backends exposing the same card share it.
+diff --git a/src/weights/prefetch_job.cpp b/src/weights/prefetch_job.cpp
+index 24b6ad0..df1dc1e 100644
+--- a/src/weights/prefetch_job.cpp
++++ b/src/weights/prefetch_job.cpp
+@@ -16,10 +16,10 @@ namespace sd::weights {
+         return batch == weight || batch == PrefetchPublication::ReadAheadOnly || weight == PrefetchPublication::ReadAheadOnly;
+     }
+ 
+-    PrefetchPlan plan_prefetch_batch(const std::vector<PrefetchCandidate>& candidates, size_t file_budget) {
++    PrefetchPlan plan_prefetch_batch(const std::vector<PrefetchCandidate>& candidates, uint64_t file_budget) {
+         PrefetchPlan plan;
+         const TensorState* file_group = nullptr;
+-        size_t file_bytes = 0, file_count = 0, file_reads = 0, thread_scratch = 0;
++        uint64_t file_bytes = 0, file_count = 0, file_reads = 0, thread_scratch = 0;
+         int threads = 1;
+         for (const auto& candidate : candidates) {
+             const auto& entry = candidate.entry;
+@@ -34,10 +34,10 @@ namespace sd::weights {
+                                file_group->params_backend() != state.params_backend()))
+                 continue;
+             // The loader starts at most one reader thread per file tensor.
+-            const auto reads = file_reads + std::min(candidate.reads, SIZE_MAX - file_reads);
++            const auto reads = file_reads + std::min<uint64_t>(candidate.reads, UINT64_MAX - file_reads);
+             const auto per_thread = std::max(thread_scratch, candidate.scratch);
+-            const auto readers = std::max<size_t>(1, std::min<size_t>(std::max(threads, entry.read.threads), reads));
+-            const auto scratch = per_thread > SIZE_MAX / readers ? SIZE_MAX : per_thread * readers;
++            const auto readers = std::max<uint64_t>(1, std::min<uint64_t>(std::max(threads, entry.read.threads), reads));
++            const auto scratch = per_thread > UINT64_MAX / readers ? UINT64_MAX : per_thread * readers;
+             if (scratch > file_budget - file_bytes || candidate.host_bytes > file_budget - file_bytes - scratch)
+                 continue;
+             plan.entries.push_back(entry);
+@@ -138,22 +138,22 @@ namespace sd::weights {
+         return allocation;
+     }
+ 
+-    static size_t tensor_bytes(ggml_backend_buffer_type_t type, const ggml_tensor* tensor) {
++    static uint64_t tensor_bytes(ggml_backend_buffer_type_t type, const ggml_tensor* tensor) {
+         return GGML_PAD(ggml_backend_buft_get_alloc_size(type, tensor), ggml_backend_buft_get_alignment(type));
+     }
+ 
+     template <typename Iterator, typename Tensor>
+-    static size_t allocation_bytes(ggml_backend_buffer_type_t type, Iterator first, Iterator last, Tensor tensor) {
+-        size_t bytes = 0;
++    static uint64_t allocation_bytes(ggml_backend_buffer_type_t type, Iterator first, Iterator last, Tensor tensor) {
++        uint64_t bytes = 0;
+         for (; first != last; ++first)
+-            bytes += std::min(tensor_bytes(type, tensor(*first)), SIZE_MAX - bytes);
++            bytes += std::min(tensor_bytes(type, tensor(*first)), UINT64_MAX - bytes);
+         return bytes;
+     }
+ 
+-    static size_t context_bytes(ggml_backend_buffer_type_t type, ggml_context* context) {
+-        size_t bytes = 0;
++    static uint64_t context_bytes(ggml_backend_buffer_type_t type, ggml_context* context) {
++        uint64_t bytes = 0;
+         for (auto* tensor = context ? ggml_get_first_tensor(context) : nullptr; tensor; tensor = ggml_get_next_tensor(context, tensor))
+-            bytes += std::min(tensor_bytes(type, tensor), SIZE_MAX - bytes);
++            bytes += std::min(tensor_bytes(type, tensor), UINT64_MAX - bytes);
+         return bytes;
+     }
+ 
+@@ -165,7 +165,7 @@ namespace sd::weights {
+         }
+     }
+ 
+-    static size_t device_commit(ggml_backend_t backend, size_t bytes) {
++    static uint64_t device_commit(ggml_backend_t backend, uint64_t bytes) {
+ #ifdef _WIN32
+         if (sd_backend_is(backend, "CUDA"))
+             return bytes;
+@@ -225,7 +225,7 @@ namespace sd::weights {
+ 
+         const bool host = ggml_backend_buft_is_host(type);
+         const auto max_size = ggml_backend_buft_get_max_size(type);
+-        const size_t limit = host ? max_size : std::min(max_size ? max_size : SIZE_MAX, MAX_WEIGHT_BLOCK_BYTES);
++        const uint64_t limit = host ? max_size : std::min(max_size ? max_size : UINT64_MAX, MAX_WEIGHT_BLOCK_BYTES);
+         const auto bytes = allocation_bytes(type, states.begin(), states.end(), [](auto* state) { return state->tensor; });
+         if (buffer.buffer && (buffer.type != type || buffer.bytes != bytes || bytes > limit))
+             return false;
+@@ -236,12 +236,12 @@ namespace sd::weights {
+         auto group = std::make_unique<UploadGroup>(PrefetchSource::Resident, backend, queue);
+         for (auto first = states.begin(); first != states.end();) {
+             auto last = std::next(first);
+-            size_t chunk_bytes = tensor_bytes(type, (*first)->tensor);
++            uint64_t chunk_bytes = tensor_bytes(type, (*first)->tensor);
+             for (; last != states.end(); ++last) {
+                 const auto size = tensor_bytes(type, (*last)->tensor);
+                 if (limit && size > limit - std::min(chunk_bytes, limit))
+                     break;
+-                chunk_bytes += std::min(size, SIZE_MAX - chunk_bytes);
++                chunk_bytes += std::min(size, UINT64_MAX - chunk_bytes);
+             }
+             auto staging = allocate_staging(resources.reservations, backend, {first, last}, &buffer);
+             if (!staging.block)
+@@ -306,7 +306,7 @@ namespace sd::weights {
+         const auto scratch = plan.file_scratch;
+         auto allocate_host = [&](ggml_backend_buffer_type_t type) {
+             const auto main = context_bytes(type, host->context.get());
+-            const auto bytes = main + std::min(context_bytes(cpu, host->read_ahead_context.get()), SIZE_MAX - main);
++            const auto bytes = main + std::min(context_bytes(cpu, host->read_ahead_context.get()), UINT64_MAX - main);
+             if (scratch > MAX_WEIGHT_BLOCK_BYTES || bytes > MAX_WEIGHT_BLOCK_BYTES - scratch ||
+                 !policy.admit_host(bytes + scratch, 0))
+                 return false;
+@@ -327,7 +327,7 @@ namespace sd::weights {
+             return;
+         }
+ 
+-        size_t bytes = 0, pageable = 0;
++        uint64_t bytes = 0, pageable = 0;
+         for (auto* buffer : {host->buffer.get(), host->read_ahead_buffer.get()}) {
+             if (!buffer)
+                 continue;
+@@ -445,7 +445,7 @@ namespace sd::weights {
+                 return false;
+             const auto copies = upload_copies(*group);
+             uploader.submit(group->transfer, copies);
+-            size_t bytes = 0;
++            uint64_t bytes = 0;
+             for (const auto& staging : group->buffers)
+                 bytes += ggml_backend_buffer_get_size(staging.block->buffer);
+             LOG_DEBUG("weight prefetch queued segment prefetch (%6.2f MB, %zu tensors) to %s",
+@@ -596,16 +596,16 @@ namespace sd::weights {
+         return std::any_of(uploads_.begin(), uploads_.end(), [&](const auto& group) { return same_device(group->backend, backend); });
+     }
+ 
+-    size_t PrefetchJob::device_staging(ggml_backend_t backend, std::map<const TensorState*, size_t>& copies) const {
++    uint64_t PrefetchJob::device_staging(ggml_backend_t backend, std::map<const TensorState*, size_t>& copies) const {
+         std::lock_guard<std::mutex> lock(upload_mutex_);
+-        size_t bytes = 0;
++        uint64_t bytes = 0;
+         for (const auto& group : uploads_) {
+             if (!same_device(group->backend, backend))
+                 continue;
+             for (const auto& staged : group->buffers) {
+                 if (!staged.block || ggml_backend_buffer_is_host(staged.block->buffer))
+                     continue;
+-                bytes += std::min(ggml_backend_buffer_get_size(staged.block->buffer), SIZE_MAX - bytes);
++                bytes += std::min<uint64_t>(ggml_backend_buffer_get_size(staged.block->buffer), UINT64_MAX - bytes);
+                 for (const auto& [state, _] : staged.block->staged_tensors)
+                     ++copies[state];
+             }
+diff --git a/src/weights/prefetch_job.h b/src/weights/prefetch_job.h
+index 75f71a6..b3308b2 100644
+--- a/src/weights/prefetch_job.h
++++ b/src/weights/prefetch_job.h
+@@ -13,7 +13,7 @@ struct DeviceMemoryRequest;
+ struct PrefetchBuffer;
+ 
+ namespace sd::weights {
+-    constexpr size_t MAX_WEIGHT_BLOCK_BYTES = 1024ULL * 1024ULL * 1024ULL;
++    constexpr uint64_t MAX_WEIGHT_BLOCK_BYTES = 1024ULL * 1024ULL * 1024ULL;
+ 
+     enum class UploadPhase { BeforeCompute, AfterCompute };
+     // How a prefetched copy becomes a residency copy once its segment runs.
+@@ -32,21 +32,21 @@ namespace sd::weights {
+         };
+         std::vector<Entry> entries;
+         PrefetchPublication file_publication = PrefetchPublication::ReadAheadOnly;
+-        size_t file_scratch = 0;
++        uint64_t file_scratch = 0;
+         ggml_backend_buffer_type_t reusable_type = nullptr;
+-        size_t reusable_bytes = 0;
++        uint64_t reusable_bytes = 0;
+     };
+ 
+     struct PrefetchCandidate {
+         PrefetchPlan::Entry entry;
+-        size_t host_bytes = 0;
++        uint64_t host_bytes = 0;
+         // Conversion scratch of one reader thread.
+-        size_t scratch = 0;
++        uint64_t scratch = 0;
+         // File tensors read for the weight; each can occupy its own reader thread.
+         size_t reads = 1;
+     };
+ 
+-    PrefetchPlan plan_prefetch_batch(const std::vector<PrefetchCandidate>& candidates, size_t file_budget);
++    PrefetchPlan plan_prefetch_batch(const std::vector<PrefetchCandidate>& candidates, uint64_t file_budget);
+ 
+     struct PrefetchExpectation {
+         PrefetchSource source;
+@@ -66,7 +66,7 @@ namespace sd::weights {
+     public:
+         virtual ~PrefetchPolicy() = default;
+         virtual PrefetchPlan plan_prefetch(const std::vector<ggml_tensor*>& tensors, bool files_only) const = 0;
+-        virtual bool admit_host(size_t bytes, size_t device_commit, const std::vector<TensorState*>* protected_states = nullptr) = 0;
++        virtual bool admit_host(uint64_t bytes, uint64_t device_commit, const std::vector<TensorState*>* protected_states = nullptr) = 0;
+         virtual bool admit_device(const DeviceAdmission& device) = 0;
+         virtual bool still_current(const TensorState& state, const PrefetchExpectation& expected) const = 0;
+     };
+@@ -102,7 +102,7 @@ namespace sd::weights {
+         bool has_host_staging() const;
+         bool has_device(ggml_backend_t backend) const;
+         // Device buffers revoke_device() releases, and how many device copies of each weight they hold.
+-        size_t device_staging(ggml_backend_t backend, std::map<const TensorState*, size_t>& copies) const;
++        uint64_t device_staging(ggml_backend_t backend, std::map<const TensorState*, size_t>& copies) const;
+         const ggml_tensor* host_copy(const TensorState& state) const;
+         bool contains(TensorState* state) const { return entries_.count(state) != 0; }
+         bool references(const std::function<bool(TensorState*)>& matches) const;
+diff --git a/src/weights/prefetch_reservations.cpp b/src/weights/prefetch_reservations.cpp
+index 41d5d03..ed7a5ad 100644
+--- a/src/weights/prefetch_reservations.cpp
++++ b/src/weights/prefetch_reservations.cpp
+@@ -42,7 +42,7 @@ namespace sd::weights {
+         }
+     }
+ 
+-    PrefetchReservations::Reservation PrefetchReservations::reserve_host(size_t bytes) {
++    PrefetchReservations::Reservation PrefetchReservations::reserve_host(uint64_t bytes) {
+         Reservation claim;
+         std::lock_guard<std::mutex> lock(mutex_);
+         claim.bytes_ = bytes;
+@@ -51,7 +51,7 @@ namespace sd::weights {
+         return claim;
+     }
+ 
+-    PrefetchReservations::Reservation PrefetchReservations::reserve_read(size_t scratch, size_t pageable) {
++    PrefetchReservations::Reservation PrefetchReservations::reserve_read(uint64_t scratch, uint64_t pageable) {
+         Reservation claim;
+         std::lock_guard<std::mutex> lock(mutex_);
+         claim.bytes_ = scratch;
+@@ -88,17 +88,17 @@ namespace sd::weights {
+         return claim;
+     }
+ 
+-    size_t PrefetchReservations::host_bytes() const {
++    uint64_t PrefetchReservations::host_bytes() const {
+         std::lock_guard<std::mutex> lock(mutex_);
+         return host_bytes_;
+     }
+ 
+-    size_t PrefetchReservations::pending_read_bytes() const {
++    uint64_t PrefetchReservations::pending_read_bytes() const {
+         std::lock_guard<std::mutex> lock(mutex_);
+         return pending_read_bytes_;
+     }
+ 
+-    size_t PrefetchReservations::device_bytes(ggml_backend_dev_t device) const {
++    uint64_t PrefetchReservations::device_bytes(ggml_backend_dev_t device) const {
+         std::lock_guard<std::mutex> lock(mutex_);
+         const auto entry = device_bytes_.find(device);
+         return entry == device_bytes_.end() ? 0 : entry->second;
+diff --git a/src/weights/prefetch_reservations.h b/src/weights/prefetch_reservations.h
+index 236a5a1..ce02b2a 100644
+--- a/src/weights/prefetch_reservations.h
++++ b/src/weights/prefetch_reservations.h
+@@ -26,26 +26,26 @@ namespace sd::weights {
+             friend class PrefetchReservations;
+             PrefetchReservations* reservations_ = nullptr;
+             ggml_backend_dev_t device_ = nullptr;
+-            size_t bytes_ = 0;
+-            size_t pending_ = 0;
++            uint64_t bytes_ = 0;
++            uint64_t pending_ = 0;
+             std::vector<const TensorState*> tensors_;
+         };
+ 
+-        Reservation reserve_host(size_t bytes);
+-        Reservation reserve_read(size_t scratch, size_t pageable);
++        Reservation reserve_host(uint64_t bytes);
++        Reservation reserve_read(uint64_t scratch, uint64_t pageable);
+         Reservation reserve_staging(const ComputeStagingBlock& staging);
+-        size_t host_bytes() const;
+-        size_t pending_read_bytes() const;
+-        size_t device_bytes(ggml_backend_dev_t device) const;
++        uint64_t host_bytes() const;
++        uint64_t pending_read_bytes() const;
++        uint64_t device_bytes(ggml_backend_dev_t device) const;
+         bool has_device_copy(const TensorState& state, ggml_backend_dev_t device) const;
+         // Reservations that hold a device copy of the weight.
+         size_t device_copies(const TensorState& state, ggml_backend_dev_t device) const;
+ 
+     private:
+         mutable std::mutex mutex_;
+-        size_t host_bytes_ = 0;
+-        size_t pending_read_bytes_ = 0;
+-        std::map<ggml_backend_dev_t, size_t> device_bytes_;
++        uint64_t host_bytes_ = 0;
++        uint64_t pending_read_bytes_ = 0;
++        std::map<ggml_backend_dev_t, uint64_t> device_bytes_;
+         std::map<std::pair<const TensorState*, ggml_backend_dev_t>, size_t> device_copies_;
+     };
+ }
+diff --git a/src/weights/prefetcher.cpp b/src/weights/prefetcher.cpp
+index 57d2f7e..d5d32af 100644
+--- a/src/weights/prefetcher.cpp
++++ b/src/weights/prefetcher.cpp
+@@ -112,7 +112,7 @@ namespace sd::weights {
+             const bool has_file_upload = !uploads.empty();
+             uploads.insert(uploads.end(), resident.begin(), resident.end());
+             if (!uploads.empty()) {
+-                PrefetchBuffer buffer{plan.reusable_type, plan.reusable_bytes};
++                PrefetchBuffer buffer{plan.reusable_type, static_cast<size_t>(plan.reusable_bytes)};
+                 auto request = memory;
+                 request.quiet = true;
+                 const auto order = eviction_order(segments);
+@@ -180,8 +180,8 @@ namespace sd::weights {
+         std::map<const TensorState*, size_t> copies;
+         for (const auto& [key, job] : jobs_) {
+             if (revocable(key) && job->has_device(backend)) {
+-                const size_t bytes = job->device_staging(backend, copies);
+-                result.bytes += std::min(bytes, SIZE_MAX - result.bytes);
++                const uint64_t bytes = job->device_staging(backend, copies);
++                result.bytes += std::min(bytes, UINT64_MAX - result.bytes);
+             }
+         }
+         for (const auto& [state, count] : copies) {
+diff --git a/src/weights/prefetcher.h b/src/weights/prefetcher.h
+index 282ec94..447cfc3 100644
+--- a/src/weights/prefetcher.h
++++ b/src/weights/prefetcher.h
+@@ -27,7 +27,7 @@ namespace sd::weights {
+     public:
+         // What revoking every eligible prefetch on a device would release.
+         struct RevocableDevice {
+-            size_t bytes = 0;
++            uint64_t bytes = 0;
+             // Weights whose every reserved device copy would be released; requests lose their credit.
+             std::unordered_set<const TensorState*> released_copies;
+         };
+diff --git a/src/weights/reclaim_planner.cpp b/src/weights/reclaim_planner.cpp
+index 7071f94..59885ca 100644
+--- a/src/weights/reclaim_planner.cpp
++++ b/src/weights/reclaim_planner.cpp
+@@ -125,14 +125,14 @@ namespace sd::weights {
+         return actions;
+     }
+ 
+-    size_t reclaimable_bytes(const Snapshot& snapshot, const Request& request) {
+-        size_t bytes = 0;
++    uint64_t reclaimable_bytes(const Snapshot& snapshot, const Request& request) {
++        uint64_t bytes = 0;
+         for (const auto& allocation : snapshot.allocations) {
+             Action action;
+             if (!describe(allocation, request, action))
+                 continue;
+-            const size_t net = action.net_bytes();
+-            bytes            = net > SIZE_MAX - bytes ? SIZE_MAX : bytes + net;
++            const uint64_t net = action.net_bytes();
++            bytes            = net > UINT64_MAX - bytes ? UINT64_MAX : bytes + net;
+         }
+         return bytes;
+     }
+diff --git a/src/weights/reclaim_planner.h b/src/weights/reclaim_planner.h
+index 480b917..8952f68 100644
+--- a/src/weights/reclaim_planner.h
++++ b/src/weights/reclaim_planner.h
+@@ -21,9 +21,9 @@ namespace sd::weights {
+     struct Action {
+         uintptr_t allocation = 0;
+         ActionKind kind      = ActionKind::Drop;
+-        size_t bytes         = 0;
++        uint64_t bytes         = 0;
+         // Bytes of the request's own weights that load again after the action.
+-        size_t reload_bytes = 0;
++        uint64_t reload_bytes = 0;
+         // Only device originals whose merged copies are separate.
+         bool merge_source = false;
+         size_t next_use   = 0;
+@@ -32,7 +32,7 @@ namespace sd::weights {
+         bool shared       = false;
+         std::vector<WeightId> weights;
+ 
+-        size_t net_bytes() const { return bytes - (reload_bytes < bytes ? reload_bytes : bytes); }
++        uint64_t net_bytes() const { return bytes - (reload_bytes < bytes ? reload_bytes : bytes); }
+     };
+ 
+     // Victims for a demotion must have a lower priority than the weights moving in.
+@@ -65,7 +65,7 @@ namespace sd::weights {
+     // Actions in execution order.
+     std::vector<Action> plan_reclaim(const Snapshot& snapshot, const Request& request);
+     // The net bytes of the same actions; eligibility does not depend on their order.
+-    size_t reclaimable_bytes(const Snapshot& snapshot, const Request& request);
++    uint64_t reclaimable_bytes(const Snapshot& snapshot, const Request& request);
+ }
+ 
+ #endif  // __SD_WEIGHTS_RECLAIM_PLANNER_H__
+diff --git a/src/weights/residency.cpp b/src/weights/residency.cpp
+index 5bc9d59..1628178 100644
+--- a/src/weights/residency.cpp
++++ b/src/weights/residency.cpp
+@@ -135,9 +135,9 @@ namespace sd::weights {
+     }
+ 
+     bool Residency::unregister(const std::unordered_set<TensorState*>& target_states,
+-                                                size_t* registered_tensor_size,
++                                                uint64_t* registered_tensor_size,
+                                                 bool keep_registration) {
+-        size_t released_size = 0;
++        uint64_t released_size = 0;
+         for (auto& state : store_.tensor_states()) {
+             if (state == nullptr || target_states.count(state.get()) == 0) {
+                 continue;
+@@ -263,9 +263,9 @@ namespace sd::weights {
+     bool Residency::load_eagerly(const Resource& resource) {
+         // Eager loading only moves file reads ahead. Weights take the highest location on their
+         // residency chain with free capacity and never reclaim resident weights; the rest load on use.
+-        constexpr size_t compute_reserve = 2048ULL * 1024 * 1024;
+-        std::map<ggml_backend_t, size_t> device_bytes;
+-        size_t host_bytes = 0;
++        constexpr uint64_t compute_reserve = 2048ULL * 1024 * 1024;
++        std::map<ggml_backend_t, uint64_t> device_bytes;
++        uint64_t host_bytes = 0;
+         size_t candidates = 0;
+         std::vector<TensorState*> placed;
+         for (const auto& state : store_.tensor_states()) {
+@@ -278,7 +278,7 @@ namespace sd::weights {
+                 const auto buft = params_buffer_type_for(*state);
+                 if (!buft)
+                     return false;
+-                const size_t bytes = GGML_PAD(ggml_backend_buft_get_alloc_size(buft, state->tensor), ggml_backend_buft_get_alignment(buft));
++                const uint64_t bytes = GGML_PAD(ggml_backend_buft_get_alloc_size(buft, state->tensor), ggml_backend_buft_get_alignment(buft));
+                 const auto devices = split_devices_for({state.get()});
+                 const bool fits    = !devices.empty() && std::all_of(devices.begin(), devices.end(), [&](const auto& device) {
+                     return check_capacity({device.first, 0, device_bytes[device.first] + bytes + compute_reserve, 0, device.second}, {},
+@@ -300,10 +300,10 @@ namespace sd::weights {
+                 const auto buft = params_buffer_type_for(*state, backend);
+                 if (!buft)
+                     return false;
+-                const size_t bytes = GGML_PAD(ggml_backend_buft_get_alloc_size(buft, state->tensor), ggml_backend_buft_get_alignment(buft));
++                const uint64_t bytes = GGML_PAD(ggml_backend_buft_get_alloc_size(buft, state->tensor), ggml_backend_buft_get_alignment(buft));
+                 bool fits          = false;
+                 if (ggml_backend_buft_is_host(buft)) {
+-                    size_t available = 0;
++                    uint64_t available = 0;
+                     fits             = fits_host_capacity(host_bytes + bytes, true, 0, available);
+                     if (fits)
+                         host_bytes += bytes;
+@@ -380,7 +380,7 @@ namespace sd::weights {
+             return status;
+         }
+         struct PrepareStats {
+-            size_t bytes   = 0;
++            uint64_t bytes   = 0;
+             size_t tensors = 0;
+             size_t blocks  = 0;
+         };
+@@ -509,7 +509,7 @@ namespace sd::weights {
+                 host_buft = pinned;
+         }
+         const size_t bytes = weight_copy_bytes(host_buft, copies);
+-        size_t available   = 0;
++        uint64_t available   = 0;
+         const bool spill   = lora_batch_spills_ != nullptr;
+         // A completed batch needs its merged copy back. Outside the merge, caching is optional.
+         if (bytes == SIZE_MAX || !(spill ? ensure_host_capacity(bytes, {}, true, 0, HostCapacityPolicy::Optional)
+@@ -550,7 +550,7 @@ namespace sd::weights {
+         for (auto* state : candidates)
+             by_home[state->params_backend()].push_back(state);
+         const ReclaimScope scope{&resources, next_use};
+-        size_t host_left = 0;
++        uint64_t host_left = 0;
+         if (!fits_host_capacity(0, true, 0, host_left))
+             host_left = 0;
+         for (auto& [home, group] : by_home) {
+@@ -566,7 +566,7 @@ namespace sd::weights {
+                 const auto host   = next_residency_backend(*state, home);
+                 const auto buft   = host ? params_buffer_type_for(*state, host) : nullptr;
+                 const bool ram    = buft && ggml_backend_buft_is_host(buft);
+-                const size_t size = ram ? GGML_PAD(ggml_backend_buft_get_alloc_size(buft, state->tensor), ggml_backend_buft_get_alignment(buft)) : 0;
++                const uint64_t size = ram ? GGML_PAD(ggml_backend_buft_get_alloc_size(buft, state->tensor), ggml_backend_buft_get_alignment(buft)) : 0;
+                 // A compute device without support for the weight's op reads it from RAM, as
+                 // params_buffer_type_for() would place it, so it cannot read the model file directly.
+                 const bool supported = device_supports_param_op(ggml_backend_get_device(state->compute_backend), state->tensor,
+@@ -672,16 +672,16 @@ namespace sd::weights {
+             }
+ 
+             const size_t alignment = ggml_backend_buft_get_alignment(staging_buft);
+-            size_t backend_limit   = ggml_backend_buft_get_max_size(staging_buft);
++            uint64_t backend_limit   = ggml_backend_buft_get_max_size(staging_buft);
+             if (!ggml_backend_buft_is_host(staging_buft) &&
+                 (backend_limit == 0 || backend_limit > MAX_WEIGHT_BLOCK_BYTES)) {
+                 backend_limit = MAX_WEIGHT_BLOCK_BYTES;
+             }
+ 
+             const int64_t t0     = ggml_time_ms();
+-            size_t staged_bytes  = 0;
++            uint64_t staged_bytes  = 0;
+             size_t staged_blocks = 0;
+-            auto stage_chunk     = [&](const std::vector<TensorState*>& chunk, size_t bytes) -> AllocStatus {
++            auto stage_chunk     = [&](const std::vector<TensorState*>& chunk, uint64_t bytes) -> AllocStatus {
+                 if (chunk.empty()) {
+                     return AllocStatus::Success;
+                 }
+@@ -728,8 +728,8 @@ namespace sd::weights {
+                     ggml_backend_alloc_ctx_tensors_from_buft(staging_ctx.get(), staging_buft), ggml_backend_buffer_free);
+                 if (compute_buffer == nullptr) {
+                     const bool host    = ggml_backend_buft_is_host(staging_buft);
+-                    const auto message = sd_format("weight residency failed to allocate a %zu-byte weight staging buffer on %s",
+-                                                   bytes, ggml_backend_name(compute_backend));
++                    const auto message = sd_format("weight residency failed to allocate a %llu-byte weight staging buffer on %s",
++                                                   static_cast<unsigned long long>(bytes), ggml_backend_name(compute_backend));
+                     if (host)
+                         host_memory_error_ = message;
+                     LOG_ERROR("%s", message.c_str());
+@@ -768,17 +768,17 @@ namespace sd::weights {
+             };
+ 
+             std::vector<TensorState*> chunk;
+-            size_t chunk_size = 0;
++            uint64_t chunk_size = 0;
+             for (TensorState* state : target_states) {
+                 auto* partner = has_lora_int8_pair(*state) ? state->lora_int8_partner : nullptr;
+                 if (partner && !state->is_int8_weight)
+                     continue;
+-                size_t tensor_size = GGML_PAD(
++                uint64_t tensor_size = GGML_PAD(
+                     ggml_backend_buft_get_alloc_size(staging_buft, state->tensor), alignment);
+                 if (partner) {
+                     // Evict and reload the merged weight and its scale together.
+-                    const size_t scale_size = GGML_PAD(ggml_backend_buft_get_alloc_size(staging_buft, partner->tensor), alignment);
+-                    tensor_size += std::min(scale_size, SIZE_MAX - tensor_size);
++                    const uint64_t scale_size = GGML_PAD(ggml_backend_buft_get_alloc_size(staging_buft, partner->tensor), alignment);
++                    tensor_size += std::min(scale_size, UINT64_MAX - tensor_size);
+                 }
+                 if (!chunk.empty() && backend_limit > 0 &&
+                     tensor_size > backend_limit - std::min(chunk_size, backend_limit)) {
+@@ -791,7 +791,7 @@ namespace sd::weights {
+                 chunk.push_back(state);
+                 if (partner)
+                     chunk.push_back(partner);
+-                chunk_size = tensor_size > SIZE_MAX - chunk_size ? SIZE_MAX : chunk_size + tensor_size;
++                chunk_size = tensor_size > UINT64_MAX - chunk_size ? UINT64_MAX : chunk_size + tensor_size;
+             }
+             if (const auto status = stage_chunk(chunk, chunk_size); status != AllocStatus::Success) {
+                 return status;
+@@ -1000,8 +1000,8 @@ namespace sd::weights {
+         // merged copies, so reclaim can release the whole block without touching weights still read in place.
+         std::map<std::tuple<ggml_backend_buffer_type_t, int, Resource*, ModelLoader::FileId, bool>, std::vector<TensorState*>> states_by_buffer_type;
+         std::vector<ggml_tensor*> protected_params;
+-        std::vector<std::pair<TensorState*, size_t>> host_weights;
+-        size_t host_bytes = 0;
++        std::vector<std::pair<TensorState*, uint64_t>> host_weights;
++        uint64_t host_bytes = 0;
+         for (TensorState* state : states) {
+             if (state == nullptr || state->tensor == nullptr) {
+                 continue;
+@@ -1011,16 +1011,16 @@ namespace sd::weights {
+                 return AllocStatus::Failed;
+             }
+             if (ggml_backend_buft_is_host(params_buft)) {
+-                const size_t bytes = GGML_PAD(ggml_backend_buft_get_alloc_size(params_buft, state->tensor),
++                const uint64_t bytes = GGML_PAD(ggml_backend_buft_get_alloc_size(params_buft, state->tensor),
+                                               ggml_backend_buft_get_alignment(params_buft));
+-                host_bytes += std::min(bytes, SIZE_MAX - host_bytes);
++                host_bytes += std::min(bytes, UINT64_MAX - host_bytes);
+                 host_weights.emplace_back(state, bytes);
+             }
+             states_by_buffer_type[{params_buft, static_cast<int>(state->residency_mode), state->resource, state->source_file,
+                                    needs_lora_staging(*state)}]
+                 .push_back(state);
+         }
+-        size_t host_left = 0;
++        uint64_t host_left = 0;
+         if (host_bytes > 0 && !fits_host_capacity_after_prefetch_reclaim(host_bytes, true, 0, host_left)) {
+             // Reserve RAM for tensors the compute device cannot read directly from a device buffer.
+             std::unordered_set<const ggml_tensor*> view_bases;
+@@ -1028,7 +1028,7 @@ namespace sd::weights {
+                 for (auto* source = state && state->tensor ? state->tensor->view_src : nullptr; source; source = source->view_src)
+                     view_bases.insert(source);
+             }
+-            std::vector<std::pair<TensorState*, size_t>> file_candidates;
++            std::vector<std::pair<TensorState*, uint64_t>> file_candidates;
+             host_bytes = 0;
+             for (const auto& [state, bytes] : host_weights) {
+                 auto compute = state->compute_backend;
+@@ -1042,7 +1042,7 @@ namespace sd::weights {
+                         continue;
+                     }
+                 }
+-                host_bytes += std::min(bytes, SIZE_MAX - host_bytes);
++                host_bytes += std::min(bytes, UINT64_MAX - host_bytes);
+             }
+             host_left -= std::min(host_left, host_bytes);
+             for (const auto& [state, bytes] : file_candidates) {
+@@ -1074,16 +1074,22 @@ namespace sd::weights {
+             ggml_backend_buffer_type_t params_buft  = std::get<0>(pair.first);
+             const std::vector<TensorState*>& states = pair.second;
+             size_t alignment                        = ggml_backend_buft_get_alignment(params_buft);
+-            size_t max_size                         = ggml_backend_buft_get_max_size(params_buft);
++            uint64_t max_size                         = ggml_backend_buft_get_max_size(params_buft);
+             if (!ggml_backend_buft_is_host(params_buft) &&
+                 (max_size == 0 || max_size > MAX_WEIGHT_BLOCK_BYTES)) {
+                 max_size = MAX_WEIGHT_BLOCK_BYTES;
+             }
+ 
+-            auto alloc_chunk = [&](const std::vector<TensorState*>& chunk, size_t chunk_size) -> AllocStatus {
++            auto alloc_chunk = [&](const std::vector<TensorState*>& chunk, uint64_t chunk_size) -> AllocStatus {
+                 if (chunk.empty() || chunk_size == 0) {
+                     return AllocStatus::Success;
+                 }
++                if (chunk_size > SIZE_MAX) {
++                    LOG_ERROR("weight residency cannot hold a %llu-byte weight buffer in this address space",
++                              static_cast<unsigned long long>(chunk_size));
++                    return AllocStatus::AllocFailed;
++                }
++                const size_t buffer_size = static_cast<size_t>(chunk_size);
+ 
+                 std::unique_ptr<ggml_backend_buffer, decltype(&ggml_backend_buffer_free)> cached_buffer(nullptr, ggml_backend_buffer_free);
+                 if (!ggml_backend_buft_is_host(params_buft)) {
+@@ -1092,13 +1098,13 @@ namespace sd::weights {
+                     const auto& placements = state->resource->split_buffer_limits_;
+                     auto placement         = placements.find(params_buft);
+                     const auto devices     = placement == placements.end()
+-                                                 ? std::vector<std::pair<ggml_backend_t, size_t>>{{backend, 0}}
++                                                 ? std::vector<std::pair<ggml_backend_t, uint64_t>>{{backend, 0}}
+                                                  : placement->second;
+                     if (placement == placements.end() && backend != nullptr &&
+                         ggml_backend_get_default_buffer_type(backend) == params_buft) {
+-                        cached_buffer.reset(sd_backend_try_alloc_buffer_from_cache(params_buft, chunk_size));
++                        cached_buffer.reset(sd_backend_try_alloc_buffer_from_cache(params_buft, buffer_size));
+                     }
+-                    const size_t reused_bytes = cached_buffer ? chunk_size : 0;
++                    const uint64_t reused_bytes = cached_buffer ? chunk_size : 0;
+                     for (const auto& [device, limit] : devices) {
+                         DeviceMemoryRequest request{device, 0, chunk_size, 0, limit, reused_bytes};
+                         request.recoverable = recoverable;
+@@ -1117,11 +1123,11 @@ namespace sd::weights {
+                         return AllocStatus::AllocFailed;
+ #endif
+                 }
+-                ggml_backend_buffer_t buffer = cached_buffer ? cached_buffer.release() : ggml_backend_buft_alloc_buffer(params_buft, chunk_size);
++                ggml_backend_buffer_t buffer = cached_buffer ? cached_buffer.release() : ggml_backend_buft_alloc_buffer(params_buft, buffer_size);
+                 if (buffer == nullptr) {
+                     const bool host    = ggml_backend_buft_is_host(params_buft);
+                     const auto message = sd_format("weight residency failed to allocate a %zu-byte weight buffer from %s",
+-                                                   chunk_size, ggml_backend_buft_name(params_buft));
++                                                   buffer_size, ggml_backend_buft_name(params_buft));
+                     if (host)
+                         host_memory_error_ = message;
+                     LOG_ERROR("%s", message.c_str());
+@@ -1134,7 +1140,7 @@ namespace sd::weights {
+                 size_t offset = aligned_offset(base, 0, ggml_backend_buffer_get_alignment(buffer));
+                 for (TensorState* state : chunk) {
+                     ggml_tensor* tensor     = state->tensor;
+-                    size_t tensor_size      = GGML_PAD(ggml_backend_buffer_get_alloc_size(buffer, tensor),
++                    uint64_t tensor_size      = GGML_PAD(ggml_backend_buffer_get_alloc_size(buffer, tensor),
+                                                        ggml_backend_buffer_get_alignment(buffer));
+                     enum ggml_status status = ggml_backend_tensor_alloc(buffer, tensor, static_cast<char*>(base) + offset);
+                     if (status != GGML_STATUS_SUCCESS) {
+@@ -1164,10 +1170,10 @@ namespace sd::weights {
+             };
+ 
+             std::vector<TensorState*> chunk;
+-            size_t chunk_size = 0;
++            uint64_t chunk_size = 0;
+             for (TensorState* state : states) {
+                 ggml_tensor* tensor = state->tensor;
+-                size_t tensor_size  = GGML_PAD(ggml_backend_buft_get_alloc_size(params_buft, tensor), alignment);
++                uint64_t tensor_size  = GGML_PAD(ggml_backend_buft_get_alloc_size(params_buft, tensor), alignment);
+                 // Some backends, e.g. Vulkan, report a preferred chunk size here rather than a
+                 // hard per-tensor allocation limit. Oversized tensors are allocated alone.
+                 if (!chunk.empty() && max_size > 0 && chunk_size + tensor_size > max_size) {
+diff --git a/src/weights/residency.h b/src/weights/residency.h
+index 22a5213..a8c826f 100644
+--- a/src/weights/residency.h
++++ b/src/weights/residency.h
+@@ -42,7 +42,7 @@ namespace sd::weights {
+         // Later merges start again from the originals.
+         virtual void restart() = 0;
+         // F32 update bytes one merge graph takes by default; batched merges start from it.
+-        virtual size_t batch_bytes() const = 0;
++        virtual uint64_t batch_bytes() const = 0;
+     };
+ 
+     // Limits which resident weights a reclaim may copy away. Declared outside Residency: clang
+@@ -59,8 +59,8 @@ namespace sd::weights {
+     class Residency : private PrefetchPolicy {
+     public:
+         struct RAMBudget {
+-            size_t weights = 0;
+-            size_t total   = 0;
++            uint64_t weights = 0;
++            uint64_t total   = 0;
+         };
+ 
+         // Supplies a LoRA merge for each preparation; the owner of the LoRA configuration provides it.
+@@ -78,7 +78,7 @@ namespace sd::weights {
+         void remove_resource(const Resource& resource);
+         void set_ignored_prefixes(std::set<std::string> prefixes) { ignored_prefixes_ = std::move(prefixes); }
+         void set_shared_weights(Resource& resource, std::string key);
+-        void set_split_devices(ggml_backend_buffer_type_t type, const std::vector<std::pair<ggml_backend_t, size_t>>& devices) {
++        void set_split_devices(ggml_backend_buffer_type_t type, const std::vector<std::pair<ggml_backend_t, uint64_t>>& devices) {
+             split_buffer_devices_[type] = devices;
+         }
+         void set_weight_use_priorities(std::map<std::string, size_t> priorities) { planned_next_use_ = std::move(priorities); }
+@@ -105,7 +105,7 @@ namespace sd::weights {
+         // The resource's LoRA files changed; drops its RAM copies of merged weights.
+         void drop_merged_caches(const Resource& resource);
+         // keep_registration keeps the weights registered without any copy.
+-        bool unregister(const std::unordered_set<TensorState*>& states, size_t* size, bool keep_registration = false);
++        bool unregister(const std::unordered_set<TensorState*>& states, uint64_t* size, bool keep_registration = false);
+         bool load_eagerly(const Resource& resource);
+         void release_all();
+         void check_residency() const { store_.check_residency(); }
+@@ -121,20 +121,20 @@ namespace sd::weights {
+ 
+         void register_runtime_owner(uintptr_t owner_id) { runtime_owners_.insert(owner_id); }
+         void remove_runtime_owner(uintptr_t owner_id);
+-        void update_runtime_residency(uintptr_t owner_id, ggml_backend_t compute_backend, size_t resident_bytes);
++        void update_runtime_residency(uintptr_t owner_id, ggml_backend_t compute_backend, uint64_t resident_bytes);
+ 
+         void set_max_vram(MaxVramAssignment limit) { max_vram_ = std::move(limit); }
+         const MaxVramAssignment& max_vram() const { return max_vram_; }
+-        size_t max_vram_bytes(ggml_backend_t backend) const { return max_vram_.bytes_for_backend(backend); }
+-        bool set_max_ram(size_t bytes);
+-        size_t max_ram() const { return max_ram_bytes_; }
++        uint64_t max_vram_bytes(ggml_backend_t backend) const { return max_vram_.bytes_for_backend(backend); }
++        bool set_max_ram(uint64_t bytes);
++        uint64_t max_ram() const { return max_ram_bytes_; }
+         void set_idle_resource_eviction(std::function<bool()> evict) { evict_idle_resource_ = std::move(evict); }
+         const std::string& host_memory_error() const { return host_memory_error_; }
+         void clear_host_memory_error() { host_memory_error_.clear(); }
+-        size_t available_vram_for_fit(ggml_backend_t backend, size_t free_bytes, size_t total_bytes) const;
++        uint64_t available_vram_for_fit(ggml_backend_t backend, uint64_t free_bytes, uint64_t total_bytes) const;
+         RAMBudget available_ram_for_fit() const;
+-        bool ensure_host_memory(size_t pending, const std::vector<ggml_tensor*>& protected_params,
+-                                size_t pending_device_commit, bool require_available);
++        bool ensure_host_memory(uint64_t pending, const std::vector<ggml_tensor*>& protected_params,
++                                uint64_t pending_device_commit, bool require_available);
+ 
+         // Reclaimable: whether reserve_compute_backend_capacity() can make room, counting reclaimable
+         // weights and idle runtime workspaces.
+@@ -158,7 +158,7 @@ namespace sd::weights {
+     private:
+         struct RuntimeResidency {
+             ggml_backend_t compute_backend = nullptr;
+-            size_t resident_bytes          = 0;
++            uint64_t resident_bytes          = 0;
+         };
+ 
+         struct ResolvedTensorStates {
+@@ -192,7 +192,7 @@ namespace sd::weights {
+ 
+         PrefetchPlan plan_prefetch(const std::vector<ggml_tensor*>& tensors, bool files_only) const override;
+         PrefetchPublication file_publication(const TensorState& state) const;
+-        bool admit_host(size_t bytes, size_t device_commit, const std::vector<TensorState*>* protected_states) override;
++        bool admit_host(uint64_t bytes, uint64_t device_commit, const std::vector<TensorState*>* protected_states) override;
+         bool admit_device(const DeviceAdmission& device) override;
+         bool still_current(const TensorState& state, const PrefetchExpectation& expected) const override;
+         void protect_prefetched_states(std::unordered_set<TensorState*>& states) const;
+@@ -208,7 +208,7 @@ namespace sd::weights {
+         static const CachedLoraWeight* reusable_lora_weight(const TensorState& state);
+         bool cache_merged_lora_weights(const ComputeStagingBlock& block);
+         bool preserves_batch_merge(TensorState& state) const;
+-        size_t cached_lora_bytes() const;
++        uint64_t cached_lora_bytes() const;
+         void place_first_loads(const DeviceMemoryRequest& request, const std::vector<TensorState*>& states);
+         // Reclaim actions on one device. Required weights may be reclaimed when they must load again
+         // afterwards; other protected weights stay, except LoRA originals that only feed merges.
+@@ -219,7 +219,7 @@ namespace sd::weights {
+                                             const ReclaimScope& scope                         = {});
+         std::vector<WeightResidencyBlock> reclaim_candidates(ggml_backend_t backend, const Request& plan) const;
+         // Net bytes the same actions free, for capacity checks that do not execute them.
+-        size_t reclaimable_bytes(const DeviceMemoryRequest& request,
++        uint64_t reclaimable_bytes(const DeviceMemoryRequest& request,
+                                  ggml_backend_t backend,
+                                  const std::vector<TensorState*>& required,
+                                  const std::vector<TensorState*>& protected_states,
+@@ -254,7 +254,7 @@ namespace sd::weights {
+         // Drops copies a failed merge may have partly written.
+         void abandon_merge(const std::vector<TensorState*>& states);
+         // Merges the request's pending LoRA versions a batch of targets at a time, then loads every copy.
+-        AllocStatus merge_in_batches(const std::vector<TensorState*>& states, const MergeFn& merge, size_t batch_limit);
++        AllocStatus merge_in_batches(const std::vector<TensorState*>& states, const MergeFn& merge, uint64_t batch_limit);
+         // A weight that should hold the current LoRA version but does not.
+         const TensorState* unmerged_weight(const std::vector<TensorState*>& states) const;
+         bool mmap_params(const std::vector<TensorState*>& states,
+@@ -262,27 +262,27 @@ namespace sd::weights {
+         // Where a weight's data comes from in its model file, delivered into destination.
+         static ReadTarget read_target(const TensorState& state, ggml_tensor* destination);
+         bool can_mmap_storage(const TensorState& state) const;
+-        size_t host_weight_bytes() const;
++        uint64_t host_weight_bytes() const;
+         // Executes the first RAM reclaim action the planner allows.
+         bool evict_host_weight_block(const std::unordered_set<TensorState*>& protected_states, const PriorityLimit* limit);
+         // reload: weights whose device reload size the plan needs, i.e. the request's weights.
+         Snapshot residency_snapshot(const Request& plan, ggml_backend_t backend) const;
+-        bool fits_host_capacity(size_t pending, bool weight_allocation, size_t pending_device_commit, size_t& available) const;
+-        bool fits_host_capacity_after_prefetch_reclaim(size_t pending, bool weight_allocation, size_t pending_device_commit, size_t& available);
+-        bool ensure_host_capacity(size_t pending, const std::vector<TensorState*>& required_states, bool weight_allocation = true, size_t pending_device_commit = 0, HostCapacityPolicy policy = HostCapacityPolicy::Advisory, const PriorityLimit* limit = nullptr);
++        bool fits_host_capacity(uint64_t pending, bool weight_allocation, uint64_t pending_device_commit, uint64_t& available) const;
++        bool fits_host_capacity_after_prefetch_reclaim(uint64_t pending, bool weight_allocation, uint64_t pending_device_commit, uint64_t& available);
++        bool ensure_host_capacity(uint64_t pending, const std::vector<TensorState*>& required_states, bool weight_allocation = true, uint64_t pending_device_commit = 0, HostCapacityPolicy policy = HostCapacityPolicy::Advisory, const PriorityLimit* limit = nullptr);
+         AllocStatus alloc_params_buffers(const std::vector<TensorState*>& states,
+                                          const std::vector<TensorState*>& required_states,
+                                          std::vector<ParamsStorageBlock*>& created_storage_blocks,
+                                          bool recoverable);
+         bool load_tensors(const std::vector<TensorState*>& states, const std::vector<TensorState*>& need_alloc);
+         AllocStatus stage_tensors_to_compute_backend(const std::vector<TensorState*>& states);
+-        size_t compute_backend_alloc_size(const std::vector<TensorState*>& states,
++        uint64_t compute_backend_alloc_size(const std::vector<TensorState*>& states,
+                                           bool missing_only) const;
+-        size_t compute_backend_resident_bytes(ggml_backend_t compute_backend) const;
++        uint64_t compute_backend_resident_bytes(ggml_backend_t compute_backend) const;
+         // Net device bytes revoking prefetch frees for a request: what the prefetcher releases, less the
+         // request's weights that lose their credit and must be allocated again.
+-        size_t revocable_prefetch_bytes(ggml_backend_t backend, const std::vector<TensorState*>& states) const;
+-        std::map<ggml_backend_t, size_t> split_devices_for(const std::vector<TensorState*>& states) const;
++        uint64_t revocable_prefetch_bytes(ggml_backend_t backend, const std::vector<TensorState*>& states) const;
++        std::map<ggml_backend_t, uint64_t> split_devices_for(const std::vector<TensorState*>& states) const;
+         DeviceMemoryCapacity check_capacity(const DeviceMemoryRequest& request,
+                                             const std::vector<TensorState*>& states,
+                                             DeviceMemoryCheck check,
+@@ -290,7 +290,7 @@ namespace sd::weights {
+                                             const ReclaimScope& scope = {}) const;
+         ggml_backend_buffer_type_t params_buffer_type_for(const TensorState& state) const;
+         ggml_backend_buffer_type_t params_buffer_type_for(const TensorState& state, ggml_backend_t params_backend) const;
+-        size_t other_runtime_resident_bytes(uintptr_t owner_id,
++        uint64_t other_runtime_resident_bytes(uintptr_t owner_id,
+                                             ggml_backend_t compute_backend) const;
+ 
+         MergeFactory merges_;
+@@ -301,13 +301,13 @@ namespace sd::weights {
+         std::map<std::string, size_t> shared_weight_resources_;
+         std::map<std::string, size_t> planned_next_use_;
+         mutable MaxVramAssignment max_vram_;
+-        size_t max_ram_bytes_ = 0;
++        uint64_t max_ram_bytes_ = 0;
+         std::string host_memory_error_;
+         std::function<bool()> evict_idle_resource_;
+ 
+         WeightStore store_{&Residency::needs_lora_staging};
+         mutable std::list<ResolvedTensorStates> resolved_tensor_states_;
+-        std::map<ggml_backend_buffer_type_t, std::vector<std::pair<ggml_backend_t, size_t>>> split_buffer_devices_;
++        std::map<ggml_backend_buffer_type_t, std::vector<std::pair<ggml_backend_t, uint64_t>>> split_buffer_devices_;
+         // A batched merge needs its completed copies until the full request is ready again.
+         const std::unordered_set<TensorState*>* lora_batch_spills_ = nullptr;
+         WeightPrefetcher prefetcher_{*this, store_};
+diff --git a/src/weights/residency_capacity.cpp b/src/weights/residency_capacity.cpp
+index e97d98e..4290aa0 100644
+--- a/src/weights/residency_capacity.cpp
++++ b/src/weights/residency_capacity.cpp
+@@ -83,10 +83,10 @@ namespace sd::weights {
+         if (available.fits(true))
+             return AllocStatus::Success;
+         const bool budget_allows = available.fits_budget();
+-        const auto device_bytes  = available.available_device_bytes == SIZE_MAX
++        const auto device_bytes  = available.available_device_bytes == UINT64_MAX
+                                        ? std::string("unknown")
+                                        : sd_format("%.2f MB", available.available_device_bytes / (1024.0 * 1024.0));
+-        const auto budget_bytes  = available.available_budget_bytes == SIZE_MAX
++        const auto budget_bytes  = available.available_budget_bytes == UINT64_MAX
+                                        ? std::string("unlimited")
+                                        : sd_format("%.2f MB", available.available_budget_bytes / (1024.0 * 1024.0));
+         auto message             = sd_format("device memory precheck on %s: need %.2f MB device / %.2f MB budget, available %s device / %s budget",
+@@ -111,7 +111,7 @@ namespace sd::weights {
+         if (request.compute_backend == nullptr || sd_backend_is_cpu(request.compute_backend))
+             return;
+         const auto capacity = inspect_compute_backend_capacity(request, params, DeviceMemoryCheck::Inspect);
+-        auto add            = [](size_t a, size_t b) { return b > SIZE_MAX - a ? SIZE_MAX : a + b; };
++        auto add            = [](uint64_t a, uint64_t b) { return b > UINT64_MAX - a ? UINT64_MAX : a + b; };
+         for (const auto& pool : capacity.pools) {
+             if (!pool.accounted) {
+                 // An older backend may expose reuse without exposing the retained bytes.
+@@ -119,20 +119,20 @@ namespace sd::weights {
+                     sd_backend_set_buffer_cache_enabled(pool.backend, false);
+                 continue;
+             }
+-            const size_t in_use = add(pool.resident, request.runtime_resident_bytes);
+-            const size_t peak   = add(pool.resident, capacity.required_budget_bytes);
++            const uint64_t in_use = add(pool.resident, request.runtime_resident_bytes);
++            const uint64_t peak   = add(pool.resident, capacity.required_budget_bytes);
+             // If trimming alone cannot admit a prefetch, an evicted weight buffer may satisfy it without growing the pool.
+             const bool wait_for_eviction = request.prefetch_buffer && !request.prefetch_buffer->buffer && pool.limit > 0 &&
+                                            peak > pool.limit && add(in_use, pool.cached_bytes) <= pool.limit;
+-            size_t cache_limit           = pool.limit == 0 ? SIZE_MAX : pool.limit - std::min(pool.limit, wait_for_eviction ? in_use : peak);
++            uint64_t cache_limit           = pool.limit == 0 ? UINT64_MAX : pool.limit - std::min(pool.limit, wait_for_eviction ? in_use : peak);
+             if (!wait_for_eviction && pool.total_bytes > 0 && pool.free_bytes < capacity.required_device_bytes) {
+-                const size_t shortfall = capacity.required_device_bytes - pool.free_bytes;
++                const uint64_t shortfall = capacity.required_device_bytes - pool.free_bytes;
+                 cache_limit            = std::min(cache_limit, pool.cached_bytes - std::min(pool.cached_bytes, shortfall));
+             }
+             sd_backend_set_buffer_cache_limit(pool.device, cache_limit);
+             if (pool.cached_bytes <= cache_limit)
+                 continue;
+-            size_t free_bytes = 0, total_bytes = 0, cached_bytes = 0;
++            uint64_t free_bytes = 0, total_bytes = 0, cached_bytes = 0;
+             sd_backend_get_buffer_cache_memory(pool.device, free_bytes, total_bytes, cached_bytes);
+             // Virtual CUDA devices may regain only a fraction of the bytes released.
+             if (cached_bytes > 0 && free_bytes < capacity.required_device_bytes) {
+@@ -144,21 +144,21 @@ namespace sd::weights {
+         }
+     }
+ 
+-    size_t Residency::cached_lora_bytes() const {
++    uint64_t Residency::cached_lora_bytes() const {
+         std::unordered_set<ggml_backend_buffer_t> buffers;
+-        size_t bytes = 0;
++        uint64_t bytes = 0;
+         for (const auto& state : store_.tensor_states()) {
+             if (state->cached_lora() && buffers.insert(state->cached_lora()->tensor.buffer).second) {
+                 const auto size = ggml_backend_buffer_get_size(state->cached_lora()->tensor.buffer);
+-                bytes += std::min(size, SIZE_MAX - bytes);
++                bytes += std::min<uint64_t>(size, UINT64_MAX - bytes);
+             }
+         }
+         return bytes;
+     }
+ 
+-    size_t Residency::host_weight_bytes() const {
+-        size_t bytes    = cached_lora_bytes();
+-        auto add        = [&](size_t size) { bytes += std::min(size, SIZE_MAX - bytes); };
++    uint64_t Residency::host_weight_bytes() const {
++        uint64_t bytes    = cached_lora_bytes();
++        auto add        = [&](uint64_t size) { bytes += std::min<uint64_t>(size, UINT64_MAX - bytes); };
+         auto add_buffer = [&](ggml_backend_buffer_t buffer) {
+             if (buffer && ggml_backend_buffer_is_host(buffer))
+                 add(ggml_backend_buffer_get_size(buffer));
+@@ -177,10 +177,10 @@ namespace sd::weights {
+         return bytes;
+     }
+ 
+-    bool Residency::fits_host_capacity(size_t pending, bool weight_allocation, size_t pending_device_commit, size_t& available) const {
+-        constexpr size_t headroom = 1024ULL * 1024 * 1024;
+-        const size_t resident     = max_ram_bytes_ ? host_weight_bytes() : 0;
+-        available                 = weight_allocation && max_ram_bytes_ ? max_ram_bytes_ - std::min(max_ram_bytes_, resident) : SIZE_MAX;
++    bool Residency::fits_host_capacity(uint64_t pending, bool weight_allocation, uint64_t pending_device_commit, uint64_t& available) const {
++        constexpr uint64_t headroom = 1024ULL * 1024 * 1024;
++        const uint64_t resident     = max_ram_bytes_ ? host_weight_bytes() : 0;
++        available                 = weight_allocation && max_ram_bytes_ ? max_ram_bytes_ - std::min(max_ram_bytes_, resident) : UINT64_MAX;
+         // Read reservations start only on this thread, while reader threads release them after
+         // touching their pages. Sampling them before free RAM can count a read twice, never zero times.
+         const auto pending_read   = prefetcher_.reservations().pending_read_bytes();
+@@ -188,7 +188,7 @@ namespace sd::weights {
+         const int64_t free_ram    = memory.available_bytes();
+         if (free_ram >= 0) {
+             const auto free_bytes = static_cast<uint64_t>(free_ram);
+-            const size_t reserved = headroom + std::min(pending_read, SIZE_MAX - headroom);
++            const uint64_t reserved = headroom + std::min(pending_read, UINT64_MAX - headroom);
+             available             = static_cast<size_t>(std::min<uint64_t>(
+                 available, free_bytes > reserved ? free_bytes - reserved : 0));
+             if (free_bytes < reserved)
+@@ -198,19 +198,19 @@ namespace sd::weights {
+             const int64_t free_commit = memory.commit_bytes;
+             if (free_commit >= 0) {
+                 const auto free_bytes = static_cast<uint64_t>(free_commit);
+-                const auto reserve    = pending_device_commit + std::min(headroom, SIZE_MAX - pending_device_commit);
++                const auto reserve    = pending_device_commit + std::min(headroom, UINT64_MAX - pending_device_commit);
+                 if (free_bytes < reserve) {
+                     available = 0;
+                     return false;
+                 }
+-                available = std::min(available, static_cast<size_t>(free_bytes - reserve));
++                available = std::min(available, free_bytes - reserve);
+             }
+         }
+         return pending <= available && (!max_ram_bytes_ || resident <= max_ram_bytes_);
+     }
+ 
+-    bool Residency::ensure_host_capacity(size_t pending, const std::vector<TensorState*>& required_states, bool weight_allocation, size_t pending_device_commit, HostCapacityPolicy policy, const PriorityLimit* limit) {
+-        size_t available    = 0;
++    bool Residency::ensure_host_capacity(uint64_t pending, const std::vector<TensorState*>& required_states, bool weight_allocation, uint64_t pending_device_commit, HostCapacityPolicy policy, const PriorityLimit* limit) {
++        uint64_t available    = 0;
+         auto fits           = [&] { return fits_host_capacity(pending, weight_allocation, pending_device_commit, available); };
+         const bool optional = policy == HostCapacityPolicy::Optional;
+         host_memory_error_.clear();
+@@ -236,8 +236,8 @@ namespace sd::weights {
+         if (optional) {
+             return false;
+         }
+-        const size_t resident            = host_weight_bytes();
+-        const size_t pending_weights     = weight_allocation ? pending : 0;
++        const uint64_t resident            = host_weight_bytes();
++        const uint64_t pending_weights     = weight_allocation ? pending : 0;
+         const bool fits_configured_limit = max_ram_bytes_ == 0 ||
+                                            (resident <= max_ram_bytes_ && pending_weights <= max_ram_bytes_ - resident);
+         if (fits_configured_limit) {
+@@ -248,9 +248,10 @@ namespace sd::weights {
+                 if (pending == 0 && pending_device_commit == 0)
+                     return true;
+                 LOG_WARN(
+-                    "host memory precheck estimated %zu bytes available for %zu host bytes and %zu pending device commit bytes "
++                    "host memory precheck estimated %llu bytes available for %llu host bytes and %llu pending device commit bytes "
+                     "(latest available physical RAM %lld bytes, process commit %lld bytes). Trying allocation",
+-                    available, pending, pending_device_commit, static_cast<long long>(memory.physical_bytes),
++                    static_cast<unsigned long long>(available), static_cast<unsigned long long>(pending),
++                    static_cast<unsigned long long>(pending_device_commit), static_cast<long long>(memory.physical_bytes),
+                     static_cast<long long>(memory.commit_bytes));
+                 return true;
+             }
+@@ -273,7 +274,7 @@ namespace sd::weights {
+         return false;
+     }
+ 
+-    bool Residency::set_max_ram(size_t bytes) {
++    bool Residency::set_max_ram(uint64_t bytes) {
+         const auto previous = max_ram_bytes_;
+         max_ram_bytes_      = bytes;
+         if (ensure_host_capacity(0, {}))
+@@ -282,15 +283,15 @@ namespace sd::weights {
+         return false;
+     }
+ 
+-    bool Residency::ensure_host_memory(size_t pending, const std::vector<ggml_tensor*>& protected_params, size_t pending_device_commit, bool require_available) {
++    bool Residency::ensure_host_memory(uint64_t pending, const std::vector<ggml_tensor*>& protected_params, uint64_t pending_device_commit, bool require_available) {
+         std::vector<TensorState*> states;
+         const auto policy = require_available ? HostCapacityPolicy::Required : HostCapacityPolicy::Advisory;
+         return resolve(protected_params, states) && ensure_host_capacity(pending, states, false, pending_device_commit, policy);
+     }
+ 
+-    size_t Residency::compute_backend_alloc_size(const std::vector<TensorState*>& states,
++    uint64_t Residency::compute_backend_alloc_size(const std::vector<TensorState*>& states,
+                                                     bool missing_only) const {
+-        size_t total_size = 0;
++        uint64_t total_size = 0;
+         std::unordered_set<TensorState*> seen;
+         for (TensorState* state : states) {
+             if (state == nullptr || state->tensor == nullptr) {
+@@ -325,17 +326,17 @@ namespace sd::weights {
+                 continue;
+             }
+             const size_t alignment   = ggml_backend_buft_get_alignment(buffer_type);
+-            const size_t tensor_size = ggml_backend_buft_get_alloc_size(buffer_type, state->tensor);
+-            const size_t alloc_size  = GGML_PAD(tensor_size, alignment);
+-            if (alloc_size > SIZE_MAX - total_size) {
+-                return SIZE_MAX;
++            const uint64_t tensor_size = ggml_backend_buft_get_alloc_size(buffer_type, state->tensor);
++            const uint64_t alloc_size  = GGML_PAD(tensor_size, alignment);
++            if (alloc_size > UINT64_MAX - total_size) {
++                return UINT64_MAX;
+             }
+             total_size += alloc_size;
+         }
+         return total_size;
+     }
+ 
+-    size_t Residency::compute_backend_resident_bytes(ggml_backend_t compute_backend) const {
++    uint64_t Residency::compute_backend_resident_bytes(ggml_backend_t compute_backend) const {
+         if (compute_backend == nullptr) {
+             return 0;
+         }
+@@ -344,7 +345,7 @@ namespace sd::weights {
+             return 0;
+         }
+ 
+-        size_t total_size = 0;
++        uint64_t total_size = 0;
+         std::unordered_set<ggml_backend_buffer_t> seen;
+         auto add_buffer = [&](ggml_backend_buffer_t buffer) {
+             if (buffer == nullptr || ggml_backend_buffer_is_host(buffer) || !seen.insert(buffer).second) {
+@@ -360,8 +361,8 @@ namespace sd::weights {
+             if (!on_device) {
+                 return;
+             }
+-            const size_t buffer_size = ggml_backend_buffer_get_size(buffer);
+-            total_size               = buffer_size > SIZE_MAX - total_size ? SIZE_MAX : total_size + buffer_size;
++            const uint64_t buffer_size = ggml_backend_buffer_get_size(buffer);
++            total_size               = buffer_size > UINT64_MAX - total_size ? UINT64_MAX : total_size + buffer_size;
+         };
+ 
+         // The loader may retain device mappings after their parameter blocks are released.
+@@ -382,7 +383,7 @@ namespace sd::weights {
+                 add_buffer(block->buffer);
+             }
+         }
+-        total_size += std::min(prefetcher_.reservations().device_bytes(compute_device), SIZE_MAX - total_size);
++        total_size += std::min(prefetcher_.reservations().device_bytes(compute_device), UINT64_MAX - total_size);
+         return total_size;
+     }
+ 
+@@ -390,25 +391,25 @@ namespace sd::weights {
+         // RAM the planner could reclaim for weights, by the same rules as a real reclaim.
+         Request request;
+         request.tier             = Tier::Host;
+-        const size_t reclaimable = sd::weights::reclaimable_bytes(residency_snapshot(request, nullptr), request);
++        const uint64_t reclaimable = sd::weights::reclaimable_bytes(residency_snapshot(request, nullptr), request);
+         const auto resident      = host_weight_bytes();
+         const auto fixed         = resident - std::min(resident, reclaimable);
+         const int64_t free       = available_host_memory().available_bytes();
+-        constexpr size_t reserve = 1024ULL * 1024 * 1024;
+-        size_t available         = free < 0 ? 0 : size_t(std::max<int64_t>(free - reserve, 0));
+-        available += std::min(reclaimable, SIZE_MAX - available);
++        constexpr uint64_t reserve = 1024ULL * 1024 * 1024;
++        uint64_t available         = free < 0 ? 0 : static_cast<uint64_t>(std::max<int64_t>(free - reserve, 0));
++        available += std::min(reclaimable, UINT64_MAX - available);
+         const auto weights = max_ram_bytes_ ? std::min(available, max_ram_bytes_ > fixed ? max_ram_bytes_ - fixed : 0) : available;
+         return {weights, available};
+     }
+ 
+-    size_t Residency::available_vram_for_fit(ggml_backend_t backend, size_t free_bytes, size_t total_bytes) const {
++    uint64_t Residency::available_vram_for_fit(ggml_backend_t backend, uint64_t free_bytes, uint64_t total_bytes) const {
+         if (backend == nullptr || total_bytes == 0 || free_bytes > total_bytes)
+             return free_bytes;
+-        const size_t reclaimable = std::min(reclaimable_bytes({backend}, backend, {}, {}), total_bytes);
++        const uint64_t reclaimable = std::min(reclaimable_bytes({backend}, backend, {}, {}), total_bytes);
+         const auto resident      = compute_backend_resident_bytes(backend);
+         const auto limit         = max_vram_.bytes_for_backend(backend);
+         const auto remaining     = resident - std::min(resident, reclaimable) + other_runtime_resident_bytes(0, backend);
+-        size_t available         = free_bytes + std::min(reclaimable, total_bytes - free_bytes);
++        uint64_t available         = free_bytes + std::min(reclaimable, total_bytes - free_bytes);
+         if (limit > 0)
+             available = std::min(available, limit > remaining ? limit - remaining : 0);
+         return available;
+@@ -416,7 +417,7 @@ namespace sd::weights {
+ 
+     void Residency::update_runtime_residency(uintptr_t owner_id,
+                                                 ggml_backend_t compute_backend,
+-                                                size_t resident_bytes) {
++                                                uint64_t resident_bytes) {
+         if (owner_id == 0) {
+             return;
+         }
+@@ -427,7 +428,7 @@ namespace sd::weights {
+         runtime_residencies_[{owner_id, compute_backend}] = {compute_backend, resident_bytes};
+     }
+ 
+-    size_t Residency::other_runtime_resident_bytes(uintptr_t owner_id,
++    uint64_t Residency::other_runtime_resident_bytes(uintptr_t owner_id,
+                                                       ggml_backend_t compute_backend) const {
+         if (compute_backend == nullptr) {
+             return 0;
+@@ -436,14 +437,14 @@ namespace sd::weights {
+         if (compute_device == nullptr) {
+             return 0;
+         }
+-        size_t total_size = 0;
++        uint64_t total_size = 0;
+         for (const auto& entry : runtime_residencies_) {
+             if (entry.first.first == owner_id || entry.second.compute_backend == nullptr ||
+                 ggml_backend_get_device(entry.second.compute_backend) != compute_device) {
+                 continue;
+             }
+-            total_size = entry.second.resident_bytes > SIZE_MAX - total_size
+-                             ? SIZE_MAX
++            total_size = entry.second.resident_bytes > UINT64_MAX - total_size
++                             ? UINT64_MAX
+                              : total_size + entry.second.resident_bytes;
+         }
+         return total_size;
+@@ -460,8 +461,8 @@ namespace sd::weights {
+         }
+     }
+ 
+-    std::map<ggml_backend_t, size_t> Residency::split_devices_for(const std::vector<TensorState*>& states) const {
+-        std::map<ggml_backend_t, size_t> devices;
++    std::map<ggml_backend_t, uint64_t> Residency::split_devices_for(const std::vector<TensorState*>& states) const {
++        std::map<ggml_backend_t, uint64_t> devices;
+         for (const auto* state : states) {
+             const auto& placements = state->resource->split_buffer_limits_;
+             auto placement         = placements.find(split_buffer_type_for(*state));
+@@ -476,7 +477,7 @@ namespace sd::weights {
+         return devices;
+     }
+ 
+-    size_t Residency::revocable_prefetch_bytes(ggml_backend_t backend, const std::vector<TensorState*>& states) const {
++    uint64_t Residency::revocable_prefetch_bytes(ggml_backend_t backend, const std::vector<TensorState*>& states) const {
+         const auto revocable = prefetcher_.revocable_device(backend);
+         if (revocable.bytes == 0)
+             return 0;
+@@ -488,7 +489,7 @@ namespace sd::weights {
+                 revocable.released_copies.count(state) && !compute_params_resident(*state))
+                 reload.push_back(state);
+         }
+-        const size_t reload_bytes = compute_backend_alloc_size(reload, false);
++        const uint64_t reload_bytes = compute_backend_alloc_size(reload, false);
+         return revocable.bytes - std::min(revocable.bytes, reload_bytes);
+     }
+ 
+@@ -500,7 +501,7 @@ namespace sd::weights {
+         const ReclaimScope& scope) const {
+         if (request.compute_backend == nullptr || sd_backend_is_cpu(request.compute_backend))
+             return {};
+-        auto add = [](size_t a, size_t b) { return b > SIZE_MAX - a ? SIZE_MAX : a + b; };
++        auto add = [](uint64_t a, uint64_t b) { return b > UINT64_MAX - a ? UINT64_MAX : a + b; };
+         CapacityDemand demand;
+         demand.missing_weights = compute_backend_alloc_size(states, true);
+         demand.pending_runtime   = request.pending_allocation_bytes;
+@@ -517,7 +518,7 @@ namespace sd::weights {
+ 
+         // Snapshot every device the request touches; the evaluation itself reads no live state.
+         std::vector<DeviceSnapshot> snapshots;
+-        auto snapshot = [&](ggml_backend_t backend, size_t limit) {
++        auto snapshot = [&](ggml_backend_t backend, uint64_t limit) {
+             auto device = ggml_backend_get_device(backend);
+             if (device == nullptr)
+                 return;
+@@ -536,7 +537,7 @@ namespace sd::weights {
+             item.limit              = shared_limit > 0 ? (limit == 0 ? shared_limit : std::min(limit, shared_limit)) : limit;
+             item.pool_accounted     = sd_backend_get_buffer_cache_memory(device, item.free_bytes, item.total_bytes, item.pool_bytes);
+             if (demand.reclaim && item.pool_bytes > 0)
+-                ggml_backend_dev_memory(device, &item.free_without_pool, &item.total_without_pool);
++                sd_backend_dev_memory(device, &item.free_without_pool, &item.total_without_pool);
+             item.vulkan     = sd_backend_is(backend, "Vulkan");
+             item.integrated = ggml_backend_dev_type(device) == GGML_BACKEND_DEVICE_TYPE_IGPU;
+             snapshots.push_back(item);
+@@ -544,7 +545,7 @@ namespace sd::weights {
+         // GGML exposes only the split buffer's total size, so charge it on each participant.
+         auto devices         = split_devices_for(states);
+         auto primary         = devices.find(request.compute_backend);
+-        size_t primary_limit = request.max_backend_bytes;
++        uint64_t primary_limit = request.max_backend_bytes;
+         if (primary != devices.end()) {
+             if (primary->second > 0)
+                 primary_limit = primary_limit == 0 ? primary->second : std::min(primary_limit, primary->second);
+@@ -627,7 +628,7 @@ namespace sd::weights {
+                     continue;
+                 const auto pending = request.pending_allocation_bytes;
+                 DeviceMemoryRequest peer{backend, request.owner_id,
+-                                         pending > SIZE_MAX - missing ? SIZE_MAX : pending + missing,
++                                         pending > UINT64_MAX - missing ? UINT64_MAX : pending + missing,
+                                          request.runtime_resident_bytes, limit};
+                 peer.quiet       = request.quiet;
+                 peer.recoverable = request.recoverable;
+diff --git a/src/weights/residency_prefetch_policy.cpp b/src/weights/residency_prefetch_policy.cpp
+index 71f7a55..266cfcc 100644
+--- a/src/weights/residency_prefetch_policy.cpp
++++ b/src/weights/residency_prefetch_policy.cpp
+@@ -19,23 +19,23 @@ namespace sd::weights {
+     }
+ 
+     // ZIP entries can expand beyond a tensor's raw size, so they use the normal reader.
+-    static size_t file_prefetch_scratch(const TensorState& state) {
+-        constexpr size_t max_conversion_bytes = 256 * 1024 * 1024;
+-        size_t largest = 0;
++    static uint64_t file_prefetch_scratch(const TensorState& state) {
++        constexpr uint64_t max_conversion_bytes = 256 * 1024 * 1024;
++        uint64_t largest = 0;
+         for (const auto& source : state.sources) {
+             if (source.index_in_zip >= 0)
+-                return SIZE_MAX;
++                return UINT64_MAX;
+             if (source.type == state.tensor->type && !source.is_f64 && !source.is_i64)
+                 continue;
+-            largest = std::max(largest, static_cast<size_t>(std::max(source.nbytes(), source.nbytes_to_read())));
++            largest = std::max(largest, static_cast<uint64_t>(std::max(source.nbytes(), source.nbytes_to_read())));
+             if (source.type != state.tensor->type) {
+                 // The loader may dequantize through F32 and retain its read buffer across tensors.
+                 if (source.nelements() > max_conversion_bytes / sizeof(float))
+-                    return SIZE_MAX;
+-                largest = std::max(largest, static_cast<size_t>(source.nelements()) * sizeof(float));
++                    return UINT64_MAX;
++                largest = std::max(largest, static_cast<uint64_t>(source.nelements()) * sizeof(float));
+             }
+         }
+-        return std::min(largest, SIZE_MAX / 4) * 4;
++        return std::min(largest, UINT64_MAX / 4) * 4;
+     }
+ 
+     PrefetchPublication Residency::file_publication(const TensorState& state) const {
+@@ -106,7 +106,7 @@ namespace sd::weights {
+             } else if (!cached && !pair && !state->loaded()) {
+                 const auto storage = file_publication(*state);
+                 const bool can_adopt = storage != PrefetchPublication::ReadAheadOnly;
+-                const size_t bytes   = GGML_PAD(ggml_backend_buft_get_alloc_size(cpu_type, state->tensor),
++                const uint64_t bytes   = GGML_PAD(ggml_backend_buft_get_alloc_size(cpu_type, state->tensor),
+                                                 ggml_backend_buft_get_alignment(cpu_type));
+                 const int threads = std::clamp(state->resource->n_threads_, 1, 4);
+                 PrefetchPlan::Entry entry{state, PrefetchSource::File, async_file_upload && can_adopt, storage};
+@@ -115,7 +115,7 @@ namespace sd::weights {
+             }
+         }
+         // Sampling host memory costs more than the rest of a plan whose weights are all resident.
+-        size_t file_budget = 0;
++        uint64_t file_budget = 0;
+         if (std::any_of(candidates.begin(), candidates.end(), [](const auto& candidate) {
+                 return candidate.entry.source == PrefetchSource::File;
+             }) &&
+@@ -141,18 +141,18 @@ namespace sd::weights {
+                 if (entry.source != PrefetchSource::Resident)
+                     continue;
+                 const auto bytes = GGML_PAD(ggml_backend_buft_get_alloc_size(type, entry.state->tensor), alignment);
+-                info.reusable_bytes += std::min(bytes, SIZE_MAX - info.reusable_bytes);
++                info.reusable_bytes += std::min<uint64_t>(bytes, UINT64_MAX - info.reusable_bytes);
+             }
+-            if (info.reusable_bytes > 0 && info.reusable_bytes <= std::min(MAX_WEIGHT_BLOCK_BYTES, ggml_backend_buft_get_max_size(type)))
++            if (info.reusable_bytes > 0 && info.reusable_bytes <= std::min<uint64_t>(MAX_WEIGHT_BLOCK_BYTES, ggml_backend_buft_get_max_size(type)))
+                 info.reusable_type = type;
+         }
+         return info;
+     }
+ 
+-    bool Residency::admit_host(size_t bytes, size_t device_commit, const std::vector<TensorState*>* protected_states) {
++    bool Residency::admit_host(uint64_t bytes, uint64_t device_commit, const std::vector<TensorState*>* protected_states) {
+         if (protected_states)
+             return ensure_host_capacity(bytes, *protected_states, bytes != 0, device_commit, HostCapacityPolicy::Optional);
+-        size_t available = 0;
++        uint64_t available = 0;
+         return fits_host_capacity(bytes, true, device_commit, available);
+     }
+ 
+@@ -173,7 +173,7 @@ namespace sd::weights {
+         return state.loaded() && state.storage_epoch() == expected.epoch;
+     }
+ 
+-    bool Residency::fits_host_capacity_after_prefetch_reclaim(size_t pending, bool weight_allocation, size_t pending_device_commit, size_t& available) {
++    bool Residency::fits_host_capacity_after_prefetch_reclaim(uint64_t pending, bool weight_allocation, uint64_t pending_device_commit, uint64_t& available) {
+         while (!fits_host_capacity(pending, weight_allocation, pending_device_commit, available)) {
+             if (!prefetcher_.reclaim_completed_host())
+                 return false;
+diff --git a/src/weights/residency_prepare.cpp b/src/weights/residency_prepare.cpp
+index 2236785..e818128 100644
+--- a/src/weights/residency_prepare.cpp
++++ b/src/weights/residency_prepare.cpp
+@@ -187,7 +187,7 @@ namespace sd::weights {
+         return AllocStatus::Success;
+     }
+ 
+-    AllocStatus Residency::merge_in_batches(const std::vector<TensorState*>& states, const MergeFn& merge, size_t batch_limit) {
++    AllocStatus Residency::merge_in_batches(const std::vector<TensorState*>& states, const MergeFn& merge, uint64_t batch_limit) {
+         // Only the batch being merged is leased, so the merge reclaims every other weight of the
+         // request; merged copies leave the device through the merged RAM cache and stage again from it.
+         const auto units            = pending_merges(states);
+@@ -214,9 +214,9 @@ namespace sd::weights {
+         lora_batch_spills_ = &spills;
+         // Batches start at the update size one merge graph takes by default and split in half while
+         // their leased copies and the merge graph still do not fit.
+-        const size_t limit = batch_limit;
++        const uint64_t limit = batch_limit;
+         std::deque<std::pair<size_t, size_t>> batches;
+-        size_t batch_bytes = 0;
++        uint64_t batch_bytes = 0;
+         for (size_t index = 0; index < units.size(); ++index) {
+             const size_t update = size_t(ggml_nelements(units[index].target->tensor)) * sizeof(float);
+             if (batches.empty() || batch_bytes + update > limit) {
+diff --git a/src/weights/residency_reclaim.cpp b/src/weights/residency_reclaim.cpp
+index a1735d8..b1bdd59 100644
+--- a/src/weights/residency_reclaim.cpp
++++ b/src/weights/residency_reclaim.cpp
+@@ -355,7 +355,7 @@ namespace sd::weights {
+         return result;
+     }
+ 
+-    size_t Residency::reclaimable_bytes(const DeviceMemoryRequest& request,
++    uint64_t Residency::reclaimable_bytes(const DeviceMemoryRequest& request,
+                                            ggml_backend_t backend,
+                                            const std::vector<TensorState*>& required,
+                                            const std::vector<TensorState*>& protected_list,
+diff --git a/src/weights/resource.h b/src/weights/resource.h
+index 6d32d67..da2a6a2 100644
+--- a/src/weights/resource.h
++++ b/src/weights/resource.h
+@@ -19,7 +19,7 @@ namespace sd::weights {
+         uint64_t id = 0;
+         ModelLoader model_loader_;
+         std::map<ModelLoader::FileId, ModelLoader> model_sources_;
+-        std::map<ggml_backend_buffer_type_t, std::vector<std::pair<ggml_backend_t, size_t>>> split_buffer_limits_;
++        std::map<ggml_backend_buffer_type_t, std::vector<std::pair<ggml_backend_t, uint64_t>>> split_buffer_limits_;
+         std::set<std::string> lora_targets_;
+         std::string shared_weights_key_;
+         bool has_loras_ = false;
+diff --git a/src/weights/state.h b/src/weights/state.h
+index 6a6d4a4..beb8ac7 100644
+--- a/src/weights/state.h
++++ b/src/weights/state.h
+@@ -43,7 +43,7 @@ namespace sd::weights {
+         // A lower residency location exists for it, so leaving needs a copy.
+         bool has_lower_location = false;
+         // Device bytes to allocate if a required weight has to load again after it leaves.
+-        size_t reload_bytes = 0;
++        uint64_t reload_bytes = 0;
+         // Shared weights of several components.
+         bool shared = false;
+     };
+@@ -52,7 +52,7 @@ namespace sd::weights {
+         uintptr_t id = 0;
+         Tier tier    = Tier::Device;
+         AllocationKind kind;
+-        size_t bytes = 0;
++        uint64_t bytes = 0;
+         // Loader-retained mappings cannot be reclaimed by freeing them.
+         bool fixed = false;
+         std::vector<Copy> copies;
+diff --git a/src/weights/store.cpp b/src/weights/store.cpp
+index 4e2a440..38be06f 100644
+--- a/src/weights/store.cpp
++++ b/src/weights/store.cpp
+@@ -172,7 +172,7 @@ namespace sd::weights {
+     void WeightStore::release_compute_staging_blocks(bool force,
+                                                      const std::unordered_set<TensorState*>* target_states) {
+         struct ReleaseStats {
+-            size_t bytes   = 0;
++            uint64_t bytes   = 0;
+             size_t tensors = 0;
+             size_t blocks  = 0;
+         };

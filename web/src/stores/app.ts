@@ -58,6 +58,10 @@ export const useApp = defineStore("app", () => {
     await post("/api/weights/cancel");
   }
 
+  async function setVram(value: string) {
+    await post("/api/engines/vram", { value });
+  }
+
   return { limits, engine, weights, weightsReady, downloading, trash, setEngines, setWeights, boot, fetchWeights,
-    cancelWeights };
+    cancelWeights, setVram };
 });

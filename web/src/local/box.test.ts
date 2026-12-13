@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readProgress, type SdJob } from "./box";
+import { readProgress, type SdJob, serverArgs, tierEnv } from "./box";
 
 const job = (stage: string, unit: string | null, completed: number | null, total: number | null,
   preview?: { step: number; total_steps: number }): Pick<SdJob, "progress" | "preview"> => ({
@@ -36,5 +36,14 @@ describe("sd-server 进度换成卡片阶段", () => {
     expect(r).toMatchObject({ stage: "解码", steps: null });
     r = readProgress(job("tiling", "tiles", 3, 16), r.seen);
     expect(r.stage).toBe("解码");
+  });
+});
+
+describe("显存档", () => {
+  const files = { dit: "d.gguf", te: "t.gguf", vae: "v.safetensors" };
+  it("8–12 GB：各段跑完放掉权重；16 GB：权重常驻、预算更大", () => {
+    expect(serverArgs(files, "8g").join(" ")).toContain("--params-backend disk");
+    expect(serverArgs(files, "16g")).not.toContain("--params-backend");
+    expect(Number(tierEnv("16g").GGML_WEBGPU_MEMORY_MIB)).toBeGreaterThan(Number(tierEnv("8g").GGML_WEBGPU_MEMORY_MIB));
   });
 });

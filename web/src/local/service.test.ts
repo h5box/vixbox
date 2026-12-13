@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GenerateRequest, UpscaleRequest } from "./engine";
+import type { GenerateRequest, UpscaleRequest, VramTier } from "./engine";
 import { Conflict, NotFound, RequestError } from "./errors";
 import { memoryFiles } from "./files";
 import { QWEN, UPSCALE } from "./models";
@@ -16,7 +16,9 @@ async function setup(opts: { engine?: ReturnType<typeof testEngine>; have?: stri
   const files = memoryFiles();
   const engine = opts.engine ?? testEngine();
   const have = new Set(opts.have ?? ALL);
-  const service = new Service({ store, files, raster: fakeRaster, engine, weights: { ready: (k) => have.has(k), files: () => ({}), view: () => [], fetch: () => {}, cancel: () => {} }, now: opts.now });
+  let tier: VramTier = "8g";
+  const vram = { get: () => tier, set: (v: VramTier) => { tier = v; } };
+  const service = new Service({ store, files, raster: fakeRaster, engine, weights: { ready: (k) => have.has(k), files: () => ({}), view: () => [], fetch: () => {}, cancel: () => {} }, vram, now: opts.now });
   const events: [string, unknown][] = [];
   service.on((e, d) => events.push([e, d]));
   return { service, store, files, engine, persist, events, have };
@@ -270,6 +272,19 @@ describe("放大与导入", () => {
     expect(ref.width! / ref.height!).toBeCloseTo(2, 1);
     expect((await service.uploadFromMedia(imported.media[0].url)).width).toBe(4096);
     await expect(service.uploadFromMedia("/media/../x")).rejects.toThrow(NotFound);
+  });
+});
+
+describe("显存档", () => {
+  it("引擎状态带上当前档和可选档；换档记下来并通知界面，不认识的档 400", async () => {
+    const { service, events } = await setup();
+    expect(service.engines()[0].vram.value).toBe("8g");
+    expect(service.engines()[0].vram.options.map((o) => o.id)).toEqual(["8g", "16g"]);
+    service.setVram("16g");
+    expect(service.engines()[0].vram.value).toBe("16g");
+    expect(events.at(-1)).toMatchObject(["engines", [{ vram: { value: "16g" } }]]);
+    expect(() => service.setVram("32g")).toThrow(RequestError);
+    expect(service.engines()[0].vram.value).toBe("16g");
   });
 });
 

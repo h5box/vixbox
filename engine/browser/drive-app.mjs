@@ -1,7 +1,8 @@
 // 真显卡端到端：用 Windows 的 Chrome 开界面（serve.mjs 给了界面目录时的 /），照用户的路子走一遍：
 // 模型面板勾许可、下载出图要的权重（?models=/models/ 从本地静态服务下）、写提示词出图、看大图；
 // 面板里单独下视觉编码器和放大模型，把成品「当参考图」改一张，再把改出来的放大 2 倍；刷新后作品都在。
-//   node.exe drive-app.mjs <界面地址> <Chrome 用户目录> <输出目录> [提示词]
+//   node.exe drive-app.mjs <界面地址> <Chrome 用户目录> <输出目录> [提示词] [显存档]
+// 显存档写档名里的数字（8、16），在模型面板里点那一档；不给就用这个 Chrome 目录里记住的。
 // 输出目录：app.log（页面日志）、app.png / edit.png / up.png（各段成品原图）、done.png / fail.png（截图）、
 // preview.png（文生时带采样预览的卡片）、
 // result.json（各段耗时与成品尺寸）。
@@ -9,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
-const [url, profile, outDir, given] = process.argv.slice(2);
+const [url, profile, outDir, given, vram] = process.argv.slice(2);
 // 包装脚本不给提示词时传进来的是空串
 const prompt = given || '一家老式茶馆门口的木质招牌，上面用毛笔写着“清风茶舍”四个大字，傍晚暖光，街景摄影';
 const editPrompt = '把招牌换成深蓝底金字，其余不变';
@@ -133,6 +134,14 @@ try {
     await page.keyboard.press('Escape');
   }
   lap('weights');
+  if (vram) {
+    await page.click('button.eng');
+    const tier = page.locator('.sheet.weights [role=radio]', { has: page.locator('b', { hasText: vram }) });
+    await tier.click();
+    await page.waitForSelector('.sheet.weights [role=radio][aria-checked=true]');
+    result.vram = await page.locator('.sheet.weights [role=radio][aria-checked=true] b').innerText();
+    await page.keyboard.press('Escape');
+  }
   result.trayCleared = await clearTray();
   await page.fill('#prompt', prompt);
   result.sendEnabled = await page.locator('button.send').isEnabled();

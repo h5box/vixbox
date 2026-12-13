@@ -2,7 +2,7 @@
 // 照 imagine server/service.py、app.py 的行为，去掉多引擎、远端、分块、视频。
 import type { Job, Media, UploadInfo } from "../types";
 import { inpaintRun, outpaintRun, type Pads } from "./edit";
-import type { Engine, Progress } from "./engine";
+import { type Engine, isVramTier, type Progress, VRAM_TIERS, type VramTier } from "./engine";
 import { Conflict, NotFound, RequestError } from "./errors";
 import type { Files } from "./files";
 import { alphaPrompt, findModel, MODELS, QWEN, schema, summary, type Task, validate, type WeightKey } from "./models";
@@ -26,7 +26,13 @@ export interface Deps {
   raster: Raster;
   engine: Engine;
   weights: Weights;
+  vram: Setting<VramTier>;                // 显存档，记在页面上（localStorage）
   now?: () => number;                     // 秒
+}
+
+export interface Setting<T> {
+  get(): T;
+  set(value: T): void;
 }
 
 export type EventName = "job" | "deleted" | "trash" | "engines" | "weights";
@@ -48,6 +54,7 @@ export class Service {
   private readonly raster: Raster;
   private readonly engine: Engine;
   private readonly weights: Weights;
+  private readonly vram: Setting<VramTier>;
   private readonly now: () => number;
   private readonly listeners = new Set<Listener>();
   private readonly uploads = new Map<string, Upload>();
@@ -62,6 +69,7 @@ export class Service {
     this.raster = d.raster;
     this.engine = d.engine;
     this.weights = d.weights;
+    this.vram = d.vram;
     this.now = d.now ?? (() => Date.now() / 1000);
   }
 
@@ -129,7 +137,16 @@ export class Service {
   engines() {
     const s = this.engine.state();
     const queued = this.store.active().length;
-    return [{ id: ENGINE_ID, label: ENGINE_LABEL, ok: s.ok, detail: s.detail, queue_remaining: queued, gpu: s.gpu }];
+    return [{ id: ENGINE_ID, label: ENGINE_LABEL, ok: s.ok, detail: s.detail, queue_remaining: queued, gpu: s.gpu,
+      vram: { value: this.vram.get(), options: VRAM_TIERS } }];
+  }
+
+  /** 换显存档：引擎下一单按新档重起 sd-server */
+  setVram(value: unknown): { ok: true } {
+    if (!isVramTier(value)) throw new RequestError("显存档不对");
+    this.vram.set(value);
+    this.engineChanged();
+    return { ok: true };
   }
 
   private env(uploads: Map<string, Upload>): Env {

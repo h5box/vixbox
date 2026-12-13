@@ -128,6 +128,7 @@ export interface Engine {
   detail: string;          // 不能跑的原因（模型没下好、盒子没起来）
   queue_remaining: number;
   gpu: string | null;
+  vram: { value: string; options: readonly { id: string; label: string; note: string }[] };   // 显存档
 }
 
 export type JobStatus = "queued" | "running" | "done" | "error" | "canceled" | "lost";

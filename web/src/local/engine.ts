@@ -21,6 +21,14 @@ export interface UpscaleRequest {
 
 export type EngineRequest = GenerateRequest | UpscaleRequest;
 
+/** 显存档：WebGPU 问不到显存多大，用户在模型文件面板里选；引擎据此定预算、权重放哪（box.ts） */
+export const VRAM_TIERS = [
+  { id: "8g", label: "8–12 GB", note: "编码、采样、解码各段跑完就放掉权重" },
+  { id: "16g", label: "16 GB 及以上", note: "文本编码器和 DiT 常驻显存，接着出图每张快 2–3 秒" },
+] as const;
+export type VramTier = (typeof VRAM_TIERS)[number]["id"];
+export const isVramTier = (v: unknown): v is VramTier => VRAM_TIERS.some((t) => t.id === v);
+
 /** 跑到哪儿了：阶段名、进度（有的话）、最新一张预览（有的话） */
 export interface Progress {
   stage: string;

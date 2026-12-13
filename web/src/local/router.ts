@@ -30,6 +30,7 @@ export function router(service: Service) {
   const routes: [string, RegExp, Handler][] = [
     ["GET", /^\/api\/app$/, () => service.app()],
     ["GET", /^\/api\/engines$/, () => service.engines()],
+    ["POST", /^\/api\/engines\/vram$/, (_m, _q, init) => service.setVram(body(init).value)],
     ["GET", /^\/api\/models$/, () => service.models()],
     ["GET", /^\/api\/weights$/, () => service.weightList()],
     ["POST", /^\/api\/weights\/fetch$/, (_m, _q, init) => service.fetchWeights(body(init).keys)],

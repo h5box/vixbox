@@ -21,7 +21,8 @@ web/
 │  ├─ local/          本地服务：service（任务队列、作品、事件）、router（/api/* 映射）、models / params（千问 2.1
 │  │                  Turbo 与放大的 schema）、edit / raster（重绘裁贴、扩图）、store（IndexedDB 作品库）、
 │  │                  files（OPFS）、weights + download.worker（权重清单、排队下载、续传、SHA-256）、
-│  │                  box（h5box 里起 sd-server、放大走 sd-cli）、engine（引擎接口与假引擎）。禁：引 Vue / Pinia
+│  │                  box（h5box 里起 sd-server、放大走 sd-cli，按显存档定预算）、engine（引擎接口、显存档、
+│  │                  假引擎）。禁：引 Vue / Pinia
 │  ├─ lib/            纯逻辑：params、icons、size、canvas、api、events、storage、format、picture（查看器画布）
 │  ├─ stores/         app（本机引擎、模型文件、限额）、composer、refs（托盘）、jobs、trash、ui
 │  ├─ components/     TopBar/Logo、GalleryGrid/JobCard、ComposerBar/PillRow/RefTray/ParamControl…、
@@ -58,6 +59,7 @@ flowchart TB
 
 - 不硬编码模型、档位、参数 id（例外：「steps」写默认步数；改图输入 source / mask / left right top bottom
   是任务约定）。常用胶囊 = advanced=false（同一 pop 一颗），advanced=true 进「高级」；单档选项不出。
+- 显存档（`VRAM_TIERS`）由本地服务随引擎状态给，面板照着出，`POST /api/engines/vram` 换，记在 `vixbox.vram`。
 - 顶栏右上角只显示本机状态（下载进度 / 模型没下载 / 引擎没起来），点开是模型文件面板；出图要的权重没齐时
   启动自动开面板。下载前要勾许可（主模型与 VAE 非商用），勾选记在 localStorage。
 - 本地服务（src/local）不依赖 Vue / Pinia，界面只经 `api()` 和事件跟它说话；错误一律 `{"error": "…"}`。
