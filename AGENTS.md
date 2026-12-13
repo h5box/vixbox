@@ -23,6 +23,11 @@
     repo/out/sd/prep web-models 8390 [web/dist]` → Windows `node.exe drive.mjs <地址> <Chrome 目录>
     <输出> <用例>`（给了界面目录时冒烟页在 `/smoke/`）；真界面端到端（出图→当参考图改图→放大→刷新）
     用 `drive-app.mjs <地址> <Chrome 目录> <输出>`
+  - 矩阵乘核：`sh repo/engine/bench/wgsl-gen.sh <打好补丁的 ggml>` 展开着色器 → 静态服务
+    `engine/bench/` → Windows `node.exe bench.mjs <gemm.html?shapes=…> <Chrome 目录> <输出>`；
+    盒里 `test-backend-ops -o MUL_MAT`
+  - GPU 计时版：`SD_SRC=engine/src-prof SD_CMAKE_ARGS=-DGGML_WEBGPU_GPU_PROFILE=ON` 跑 build-sd.sh，
+    sd-cli 结束时打各着色器耗时
   - 前端（本机）：`cd web && npm test && npm run build`
 
 ## 项目目录树
@@ -30,7 +35,7 @@
 vixbox/
 ├── docs/2026-12/   设计.md：范围、架构、权重候选、风险、分期、许可
 ├── engine/         build-sd.sh（sd.cpp → sd-cli/sd-server.wasm）、patches/（对 ggml、sd.cpp、h5box 的补丁）、
-│                   browser/（冒烟页与驱动）、native/（原生 CUDA 构建与基线，只作对照）。
+│                   browser/（冒烟页与驱动）、bench/（矩阵乘基准页）、native/（原生 CUDA 构建与基线，只作对照）。
 │                   禁：直接改 h5box 子模块；它的修复只作 patches/h5box-*.patch，报上游、合入后删
 ├── models/         candidates.json（来源、修订、大小、SHA-256）、hf.py（钉版本、下载）、strip_gguf.py。
 │                   禁：权重文件入库
@@ -65,15 +70,16 @@ flowchart TB
 - 12-12 21:21 用户定范围：文生、多图改图、局部重绘、扩图，加透明图与放大；只用 Turbo；最低 8GB 独显；
   权重放 HF 组织下公开（上传前再确认）；先用社区现成量化，必要时只重打包。
 - 12-12 21:36 HF 令牌（细粒度，只对个人账号）存工作站 `.secret/hf_token`；账号尚无组织，上传前问清放哪。
-- 12-12 21:52 原生 VAE 解码 1024² 计算缓冲 4.6 GB：浏览器必须 `--vae-tiling`（或 TAE）。
+- 12-12 21:52 原生 VAE 解码 1024² 计算缓冲 4.6 GB：浏览器必须 `--vae-tiling`。
 - 12-12 21:58 这台 Chrome 的 WebGPU maxBufferSize 2 GiB，ggml-webgpu 拿它当显存：补丁加 `GGML_WEBGPU_MEMORY_MIB`
-  由页面给（4095，预算再减 512 预留）。wasm32 的 size_t 把显存记账封顶 4 GiB（4.2 GiB 的文件显示成 206 MiB）。
+  由页面给。wasm32 的 size_t 把显存记账封顶 4 GiB（4.2 GiB 的文件显示成 206 MiB）。
 - 12-12 23:45 WebGPU 不需要 F32 精度补丁（512² 加不加 PSNR 无差）；日后黑图 / NaN 先查 FF 下投影、to_out 的 f16 溢出。
 - 12-13 02:05 选型定 DiT AD-Q4_K + 编码器 IQ4_XS 去头（3882 MiB，进 4 GiB），双种子 LPIPS 见设计 3.1。
 - 12-13 02:41 浏览器里崩在调度器拷贝断言（`ggml_are_same_layout`）多半是 WebGPU 缺算子、图被切碎：先跑
   `test-backend-ops support -b WebGPU` 查覆盖（放大缺 LEAKY_RELU，已补丁）。
 - 12-13 03:00 h5box 的 `{type:'opfs'}` 挂载只在挂上时读一遍目录，页面后来写进 OPFS 的文件盒里看不到
   （`invalidate()` 对它无效）：权重组合变了 `local/box.ts` 重挂 /models。
-- 12-13 02:05 浏览器性能（5060 Ti）：矩阵乘约 2 TFLOPS 是瓶颈（峰值 1/10），每步耗时跟像素数成正比；
-  flash attention 更慢不开；DiT 4007 MiB 超预算，每步从 OPFS 重读。各档耗时与提速方向见设计 4.1。
-- 12-13 07:05 用户定默认分辨率 512²（一张约 1 分 45 秒）；档位改成 快 512² / 标准 768² / 高清 1024²，去掉 1312²。
+- 12-13 07:05 用户定默认分辨率 512²；档位改成 快 512² / 标准 768² / 高清 1024²，去掉 1312²。
+- 12-13 09:10 提速后 512² 一张约 29 s（之前 104 s）：大分块矩阵乘补丁 + 预算给 4096（=记账上限，不设预算）+
+  预览改投影。DiT 已占满 4 GiB 记账，再加要显存的东西（TAE 预览、大计算缓冲）它就被挤出、每步分段重读：
+  先看日志有没有 `segmented execution`。用户定 subgroup-matrix 先放（Chrome 默认不开）。详见设计 4.1。
